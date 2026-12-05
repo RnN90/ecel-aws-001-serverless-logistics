@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Work Queue consumido do ecel-modules (Phase 02.1.1)
+
+- `module "queue"` passa a consumir `modules/aws/work-queue` do catálogo ecel-modules v0.1.0 (ADR-015), fixado pelo SHA completo do commit do release. Ficam inalterados: nome do bloco, endereços (`module.queue.aws_sqs_queue.{work,dlq}`, `module.queue.aws_sqs_queue_redrive_allow_policy.dlq`), inputs e configuração. O grafo do Terraform é idêntico ao da versão local.
+- A aquisição fica separada da validação. `make terraform-modules`, ou o passo do CI, executa o `terraform get`, a única etapa com rede. `terraform_offline.py` confere manifest, fonte do catálogo, SHA do clone e ausência de alterações, e usa `init -get=false`. `quality_lab.py` aplica os gates de documentação, lint e segurança ao módulo adquirido. O Trivy do root resolve o módulo pelo `modules.json`.
+- `terraform/modules/work-queue` foi removido depois da validação do consumo remoto no CI. Os runs `queue_*` saíram do LAB; asserts idênticos estão em `modules/aws/work-queue/tests/contract.tftest.hcl` no mesmo SHA. `local_contract` continua validando `module.queue` na composição.
+
 ### Reconcile — defasagem da Resource Groups Tagging API
 
 - No cleanup 47245221448, o reconcile recusou o ARN do Event Source Mapping (`aws_lambda_event_source_mapping.work`) que o destroy já tinha excluído às 01:42:41Z: a Tagging API ainda o listava cerca de 3 min depois e deixou de listar em menos de 6 min, sem nenhuma escrita na conta nesse intervalo.
