@@ -10,19 +10,19 @@ locals {
   })
 }
 module "queue" {
-  source                   = "git::https://github.com/RnN90/ecel-modules.git//modules/aws/work-queue?ref=ee8d6bc121f4ff81bff6e86c6298bbb4242509b4"
+  source                   = "git::https://github.com/RnN90/ecel-modules.git//modules/aws/work-queue?ref=0b0aebb9c283b6ab96e11555a110efe64e91b83f"
   name                     = "${local.prefix}-work"
   consumer_timeout_seconds = local.timeout
   tags                     = local.tags
 }
 module "table" {
-  source    = "git::https://github.com/RnN90/ecel-modules.git//modules/aws/dynamodb-table?ref=ee8d6bc121f4ff81bff6e86c6298bbb4242509b4"
+  source    = "git::https://github.com/RnN90/ecel-modules.git//modules/aws/dynamodb-table?ref=0b0aebb9c283b6ab96e11555a110efe64e91b83f"
   name      = "${local.prefix}-shipments"
   hash_key  = { name = "pk", type = "S" }
   range_key = { name = "sk", type = "S" }
 }
 module "events" {
-  source                 = "git::https://github.com/RnN90/ecel-modules.git//modules/aws/eventbridge-sqs-route?ref=ee8d6bc121f4ff81bff6e86c6298bbb4242509b4"
+  source                 = "git::https://github.com/RnN90/ecel-modules.git//modules/aws/eventbridge-sqs-route?ref=0b0aebb9c283b6ab96e11555a110efe64e91b83f"
   bus_name               = "${local.prefix}-events"
   rule_name              = "${local.prefix}-updates"
   event_sources          = ["ecel.logistics"]

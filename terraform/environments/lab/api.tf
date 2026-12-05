@@ -1,5 +1,5 @@
 module "api" {
-  source                  = "git::https://github.com/RnN90/ecel-modules.git//modules/aws/http-api-lambda?ref=ee8d6bc121f4ff81bff6e86c6298bbb4242509b4"
+  source                  = "git::https://github.com/RnN90/ecel-modules.git//modules/aws/http-api-lambda?ref=0b0aebb9c283b6ab96e11555a110efe64e91b83f"
   name                    = "${local.prefix}-api"
   access_log_group_name   = "/aws/apigateway/${local.prefix}"
   stage_name              = "lab"
@@ -12,7 +12,7 @@ module "api" {
   throttling_burst_limit  = 10
 }
 module "dlq_alarm" {
-  source     = "git::https://github.com/RnN90/ecel-modules.git//modules/aws/dlq-alarm?ref=ee8d6bc121f4ff81bff6e86c6298bbb4242509b4"
+  source     = "git::https://github.com/RnN90/ecel-modules.git//modules/aws/dlq-alarm?ref=0b0aebb9c283b6ab96e11555a110efe64e91b83f"
   for_each   = { processing = module.queue.dlq_name, delivery = module.events.dead_letter_queue_name }
   alarm_name = "${local.prefix}-${each.key}-dlq"
   queue_name = each.value

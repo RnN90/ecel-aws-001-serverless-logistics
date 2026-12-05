@@ -31,12 +31,12 @@ O provider mock não verifica limites nem permissões da conta. A pipeline aplic
 
 | Name | Source | Version |
 | ---- | ------ | ------- |
-| <a name="module_api"></a> [api](#module\_api) | git::https://github.com/RnN90/ecel-modules.git//modules/aws/http-api-lambda | ee8d6bc121f4ff81bff6e86c6298bbb4242509b4 |
-| <a name="module_dlq_alarm"></a> [dlq\_alarm](#module\_dlq\_alarm) | git::https://github.com/RnN90/ecel-modules.git//modules/aws/dlq-alarm | ee8d6bc121f4ff81bff6e86c6298bbb4242509b4 |
-| <a name="module_events"></a> [events](#module\_events) | git::https://github.com/RnN90/ecel-modules.git//modules/aws/eventbridge-sqs-route | ee8d6bc121f4ff81bff6e86c6298bbb4242509b4 |
-| <a name="module_function"></a> [function](#module\_function) | git::https://github.com/RnN90/ecel-modules.git//modules/aws/lambda-function | ee8d6bc121f4ff81bff6e86c6298bbb4242509b4 |
-| <a name="module_queue"></a> [queue](#module\_queue) | git::https://github.com/RnN90/ecel-modules.git//modules/aws/work-queue | ee8d6bc121f4ff81bff6e86c6298bbb4242509b4 |
-| <a name="module_table"></a> [table](#module\_table) | git::https://github.com/RnN90/ecel-modules.git//modules/aws/dynamodb-table | ee8d6bc121f4ff81bff6e86c6298bbb4242509b4 |
+| <a name="module_api"></a> [api](#module\_api) | git::https://github.com/RnN90/ecel-modules.git//modules/aws/http-api-lambda | 0b0aebb9c283b6ab96e11555a110efe64e91b83f |
+| <a name="module_dlq_alarm"></a> [dlq\_alarm](#module\_dlq\_alarm) | git::https://github.com/RnN90/ecel-modules.git//modules/aws/dlq-alarm | 0b0aebb9c283b6ab96e11555a110efe64e91b83f |
+| <a name="module_events"></a> [events](#module\_events) | git::https://github.com/RnN90/ecel-modules.git//modules/aws/eventbridge-sqs-route | 0b0aebb9c283b6ab96e11555a110efe64e91b83f |
+| <a name="module_function"></a> [function](#module\_function) | git::https://github.com/RnN90/ecel-modules.git//modules/aws/lambda-function | 0b0aebb9c283b6ab96e11555a110efe64e91b83f |
+| <a name="module_queue"></a> [queue](#module\_queue) | git::https://github.com/RnN90/ecel-modules.git//modules/aws/work-queue | 0b0aebb9c283b6ab96e11555a110efe64e91b83f |
+| <a name="module_table"></a> [table](#module\_table) | git::https://github.com/RnN90/ecel-modules.git//modules/aws/dynamodb-table | 0b0aebb9c283b6ab96e11555a110efe64e91b83f |
 
 ## Resources
 

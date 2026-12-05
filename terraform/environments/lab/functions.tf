@@ -14,7 +14,7 @@ locals {
   }
 }
 module "function" {
-  source                         = "git::https://github.com/RnN90/ecel-modules.git//modules/aws/lambda-function?ref=ee8d6bc121f4ff81bff6e86c6298bbb4242509b4"
+  source                         = "git::https://github.com/RnN90/ecel-modules.git//modules/aws/lambda-function?ref=0b0aebb9c283b6ab96e11555a110efe64e91b83f"
   for_each                       = local.handlers
   name                           = "${local.prefix}-${each.key}"
   role_path                      = "/ecel/aws-001/"
