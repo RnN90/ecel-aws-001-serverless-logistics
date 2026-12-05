@@ -15,8 +15,17 @@
   - fonte do catálogo com SHA completo;
   - entrada correspondente no manifest e diretório consumido;
   - clone no commit exato e sem alterações;
-  - cópias idênticas ao clone;
-  - nenhuma entrada Git do manifest sem chamada no HCL.
+  - cópias com exatamente os arquivos não ocultos do commit, com o mesmo conteúdo (blob Git);
+  - manifest sem keys duplicadas e com exatamente as chamadas do HCL;
+  - `.terraform/modules` sem entradas extras.
+  
+  A única diferença tolerada é a da aquisição nativa: o `terraform get` copia o pacote para as demais keys sem as entradas ocultas. São recusados:
+  - arquivos a mais, ocultos ou não, ou com conteúdo divergente;
+  - symlinks, inclusive no commit do catálogo;
+  - clone com arquivos ignorados ou em outro commit;
+  - diretórios a mais ou caminhos divergentes.
+  
+  `tests/test_remote_modules.py` cobre esses casos com um repositório Git sintético, sem rede.
   
   `quality_lab.py` aplica documentation, lint e security a cada módulo verificado, sem referência fixa ao `queue`.
 - **Testes de composição** preservados, agora pelos outputs dos módulos: rota IAM, conta de origem, retenção dos logs, DLQs distintas e retry limitado.
