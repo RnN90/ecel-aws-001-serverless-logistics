@@ -54,16 +54,20 @@ def main() -> int:
     portable.verify()
     statuses = []
     # Root do LAB e cada módulo remoto declarado no HCL, conferido contra o manifest e o SHA fixado.
-    projects = [("lab", IAC)] + [
-        (f"module.{key}", path) for key, path in acquired_modules().items()
+    consumed = acquired_modules()
+    # terraform-docs no mesmo diretório dentro do clone verificado: as cópias do terraform get não têm o
+    # lockfile do catálogo, que define a coluna de versões do README. Lint e security usam o diretório consumido.
+    reference = acquired_modules(reference=True)
+    projects = [("lab", IAC, IAC)] + [
+        (f"module.{key}", path, reference[key]) for key, path in consumed.items()
     ]
     for name, project, gate in [
         (ROOT.name, ROOT, "secrets"),
         ("lab", IAC, "policy"),
     ] + [
-        (name, project, gate)
+        (name, documented if gate == "documentation" else project, gate)
         for gate in ("documentation", "terraform-lint", "terraform-security")
-        for name, project in projects
+        for name, project, documented in projects
     ]:
         target = args.evidence / name / gate
         if gate in {"terraform-security", "terraform-lint"} and not remote:

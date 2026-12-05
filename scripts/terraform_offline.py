@@ -37,13 +37,15 @@ def declared_modules(lab: Path = LAB) -> dict[str, str]:
     return declared
 
 
-def acquired_modules(lab: Path = LAB) -> dict[str, Path]:
+def acquired_modules(lab: Path = LAB, *, reference: bool = False) -> dict[str, Path]:
     """Todos os módulos remotos do root, conferidos sem rede contra o manifest de `terraform get`.
 
     Para cada chamada com source Git declarada no HCL: a entrada do manifest tem a mesma key e o mesmo
     source, o diretório é `.terraform/modules/<key>/<subdiretório do source>`, o clone está no commit exato
     do `ref` e sem alteração local. Fonte fora do catálogo ou sem SHA completo, módulo não declarado no
-    manifest ou entrada Git do manifest sem chamada no HCL recusam. Retorna o diretório consumido por key.
+    manifest ou entrada Git do manifest sem chamada no HCL recusam. Retorna o diretório consumido por key;
+    com `reference`, o mesmo subdiretório no clone Git verificado do pacote, que mantém os arquivos ocultos
+    (por exemplo o lockfile do catálogo) que o `terraform get` não copia para as demais keys.
     """
     manifest = lab / ".terraform/modules/modules.json"
     if not manifest.is_file():
@@ -85,8 +87,14 @@ def acquired_modules(lab: Path = LAB) -> dict[str, Path]:
             source.split("//")[0] + "?ref=" + match.group(2), []
         ).append(key)
         remote[key] = lab / expected
+    modules = lab / ".terraform/modules"
     for package, keys in packages.items():
-        verify_package(lab / ".terraform/modules", package.rsplit("=", 1)[1], keys)
+        clone = verify_package(
+            lab / ".terraform/modules", package.rsplit("=", 1)[1], keys
+        )
+        if reference:
+            for key in keys:
+                remote[key] = modules / clone / remote[key].relative_to(modules / key)
     return remote
 
 
@@ -102,7 +110,7 @@ def tree(directory: Path) -> dict[str, str]:
     }
 
 
-def verify_package(modules: Path, sha: str, keys: list[str]) -> None:
+def verify_package(modules: Path, sha: str, keys: list[str]) -> str:
     """O `terraform get` clona cada pacote (repositório + ref) uma vez e copia o conteúdo, sem `.git`, para
     as demais keys. Exige exatamente um clone no commit do ref e sem alteração, e cópias idênticas a ele."""
     clones = [key for key in keys if (modules / key / ".git").exists()]
@@ -130,6 +138,7 @@ def verify_package(modules: Path, sha: str, keys: list[str]) -> None:
     for key in keys:
         if key != clones[0] and tree(modules / key) != reference:
             raise SystemExit(f"Módulo {key} difere do clone verificado no ref fixado.")
+    return clones[0]
 
 
 def main(terraform: Path, mirror: Path) -> None:
