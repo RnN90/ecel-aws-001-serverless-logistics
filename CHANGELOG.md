@@ -1,0 +1,56 @@
+# Changelog
+
+## Unreleased
+
+### Reconcile — defasagem da Resource Groups Tagging API
+
+- No cleanup 47245221448, o reconcile recusou o ARN do Event Source Mapping (`aws_lambda_event_source_mapping.work`) que o destroy já tinha excluído às 01:42:41Z: a Tagging API ainda o listava cerca de 3 min depois e deixou de listar em menos de 6 min, sem nenhuma escrita na conta nesse intervalo.
+- `residuals` passa a usar `reconcile` (Evidence-Based Gating):
+  - inventário vazio: PASS imediato, sem espera;
+  - reconsulta limitada (backoff 15/30/60/120 s, prazo de 600 s) só da categoria afetada, e só quando todo resíduo é um ARN de Event Source Mapping em `tagged` que `lambda get-event-source-mapping` declara inexistente (`ResourceNotFoundException`);
+  - recurso presente, AccessDenied, throttling, timeout, outra categoria, falha de consulta ou prazo excedido: FAIL;
+  - nada é excluído automaticamente.
+- Diagnóstico sanitizado (contas mascaradas, tentativas, tempo, categorias e resultado) no log e no Step Summary, inclusive quando o reconcile recusa.
+- Sem mudança de IAM: a ci-plan já tem `lambda:GetEventSourceMapping` (`LabEventSourceMappingReadAfterDelete`).
+
+### On-Demand Infrastructure Lifecycle Management
+
+- Remove a Approved Execution Window: input `starts_at`, subcomando `window`, TTL de 24 h, variável `starts_at` e tag `expires_at`. O manifest do saved plan passa ao schema 2, sem `starts_at`. Continuam iguais a validade de 4 h do plan, os vínculos de integridade, a aprovação humana e as tags de ownership.
+
+### DECISION-06 — separação dos controles dos scanners remotos
+
+- Revisão upstream atrasada (> `maximum_age_hours`) passa a gerar WARNING no runner, sem renovar o aceite. Continuam bloqueando: aceite expirado, suspenso ou com stop_flags; versão fora do escopo (verificada por SHA-256 antes do guard); release oficial nova registrada; revisão com data futura; contexto de runner ou credenciais fora do escopo. Findings e exit codes dos scanners não mudam.
+- Revisão upstream de 04/12/2026: TFLint 0.66.0 e Trivy 0.77.0 continuam as releases mais recentes; hashes fixados iguais aos checksums oficiais.
+
+### Golden Path de CI/CD (Pipeline-Driven Infrastructure Deployment)
+
+- ADR-002: plan, apply e destroy oficiais somente no GitHub Actions, com OIDC, Quality Gates, state remoto exclusivo e aprovação humana.
+- `ci.yml`, `deploy.yml`, `cleanup.yml` e `quality-gates.yml` (reusable, referência local no mesmo commit), mais a composite action `lab-session` (Terraform verificado, OIDC, Identity Guard e backend).
+- `scripts/pipeline.py`: identidade, preflight P1, tfvars, manifest e verificação do saved plan, resumo sanitizado, inventário e resíduos; testes em `tests/test_pipeline.py`.
+- `quality_lab.py` admite execução no runner: TFLint e Trivy ficam BLOCKED, sem executar, enquanto não houver aceite remoto vigente. `repository_checks.py` vem do ecel-template (`feat/job-scoped-oidc-check`) e aceita `id-token: write` só no nível de job dos workflows autenticados.
+
+### Aprovação do Golden Path
+
+- DECISION-06: guard `remote_scanner_guard.py` e registro `governance/remote-scanner-acceptance.json` (modelo RB-002 + revisão upstream da RS-001). A revisão de 01/12/2026 encontrou o Trivy v0.77.0, e os scanners ficam BLOCKED até a reavaliação.
+- O resumo do plan inclui trust policies e permissions boundaries das roles IAM, com o ID da conta mascarado, e recusa role sem a workload boundary do LAB.
+
+- Reavaliação da DECISION-06: o Trivy 0.77.0 (release corrigida do CVE-2026-128085) substitui o 0.76.2 no lock, sincronizado com o ecel-template. O TFLint 0.66.0 continua sob a exceção, sem versão corrigida. Validade e condições inalteradas.
+- CI: `AZURE_EXTENSION_DIR` da imagem não é credencial; o mirror do provider instala o módulo local antes e aceita o layout empacotado.
+
+### Implementação local do AWS-001
+
+- Contrato v1 de eventos sintéticos, processamento transacional e falhas parciais por mensagem.
+- Root Terraform em us-east-1 e módulo local de fila e DLQ com validação por provider mock.
+- Snapshot do Quality Framework identificado em `governance/repository.json` e `template-inventory.json`.
+
+### Revisão final de engenharia
+
+- Repositório reduzido ao estágio real de Architecture Design: README, arquitetura conceitual, licença e arquivos de colaboração.
+- Adiados até a Infrastructure Engineering: Quality Framework, fixture sintética, `Makefile`, `src/`, `terraform/`, `policy/`, `metadata.json`, pins Python e placeholders de desafios, assessment, FinOps e ADRs. A adoção seguirá o Golden Path.
+
+### Histórico anterior
+
+- Bootstrap inicial e política de documentação preservados no histórico.
+- Localização integral da prosa e preservação da terminologia técnica.
+- Consolidação de cenário, implementação futura e desafios do AWS-001, com referências às fontes oficiais.
+- Framework, pins, locks, licenças e fixtures técnicas preservados. Sem release, Deployment ou ativação de Workflow.

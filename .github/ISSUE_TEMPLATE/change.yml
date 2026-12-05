@@ -1,0 +1,10 @@
+name: Mudança de engenharia
+description: Requisito concreto de um consumidor ou defeito identificado
+body:
+  - type: textarea
+    id: requirement
+    attributes:
+      label: Requisito, consumidor e critério de aceite
+      description: Descreva a necessidade real, quem a consome e como a mudança será validada.
+    validations:
+      required: true

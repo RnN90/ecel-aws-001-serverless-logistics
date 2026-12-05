@@ -1,0 +1,79 @@
+# Valida as duas identidades do Golden Path e o backend do LAB com operações de leitura.
+name: Platform Acceptance
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ecel-aws-001-lab-state
+  cancel-in-progress: false
+env:
+  AWS_REGION: us-east-1
+  AWS_DEFAULT_REGION: us-east-1
+  AWS_PAGER: ""
+  CHECKPOINT_DISABLE: "1"
+  TF_IN_AUTOMATION: "1"
+  TF_INPUT: "0"
+  LAB_DIR: terraform/environments/lab
+defaults:
+  run:
+    shell: bash --noprofile --norc -euo pipefail {0}
+jobs:
+  plan-identity:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    environment: lab-plan
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/lab-session
+        with:
+          role: ecel-aws-001-ci-plan
+          account-id: ${{ secrets.AWS_ACCOUNT_ID }}
+          state-bucket: ${{ secrets.TF_STATE_BUCKET }}
+      - name: Isolamento da ci-plan (probes não destrutivos)
+        env:
+          ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+          STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
+        run: scripts/isolation_probe.sh plan
+      - name: Backend e leitura autorizados (sem escrita)
+        run: |
+          terraform -chdir="$LAB_DIR" show -json \
+            | python3 -B scripts/pipeline.py inventory > "$ECEL_WORK/inventory.json"
+          jq -r '"ci-plan · Recursos gerenciados no state: \(.managed_resources)"' "$ECEL_WORK/inventory.json" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
+  deploy-identity:
+    needs: plan-identity
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    environment: lab-deploy
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/lab-session
+        with:
+          role: ecel-aws-001-ci-deploy
+          account-id: ${{ secrets.AWS_ACCOUNT_ID }}
+          state-bucket: ${{ secrets.TF_STATE_BUCKET }}
+      - name: Isolamento da ci-deploy (probes não destrutivos)
+        env:
+          ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+          STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
+        run: scripts/isolation_probe.sh deploy
+      - name: Backend e leitura autorizados (sem escrita)
+        run: |
+          terraform -chdir="$LAB_DIR" show -json \
+            | python3 -B scripts/pipeline.py inventory > "$ECEL_WORK/inventory.json"
+          jq -r '"ci-deploy · Recursos gerenciados no state: \(.managed_resources)"' "$ECEL_WORK/inventory.json" \
+            | tee -a "$GITHUB_STEP_SUMMARY"

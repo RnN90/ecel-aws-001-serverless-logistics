@@ -1,0 +1,16 @@
+# CI de Pull Requests e da main: somente Quality Gates, sem credenciais cloud, sem id-token e sem secrets.
+# Usa somente o evento pull_request sem privilégios: PRs de forks recebem GITHUB_TOKEN somente leitura e nenhum secret.
+name: CI
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  quality:
+    uses: ./.github/workflows/quality-gates.yml

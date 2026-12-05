@@ -1,0 +1,168 @@
+# Cleanup do ECEL-AWS-001: Quality Gates → Destroy Plan (lab-plan) → aprovação humana → Destroy (lab-cleanup)
+# → Reconciliação (lab-plan). Somente workflow_dispatch na main e com confirmação textual.
+# - Mesmos controles do deploy.yml: id-token por job, saved plan único em S3 privado, SHA-256 e manifest.
+# - Escopo: somente a key labs/aws-001/lab/terraform.tfstate. Nunca toca o bucket, o state ou as versões da Foundation.
+# - Sem exclusão automática por TTL. Resíduo encontrado reprova o job e exige reconciliação humana.
+name: Cleanup
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Digite "destroy aws-001" para confirmar o teardown do LAB.
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: ecel-aws-001-lab-state
+  cancel-in-progress: false
+env:
+  AWS_REGION: us-east-1
+  AWS_DEFAULT_REGION: us-east-1
+  AWS_EC2_METADATA_DISABLED: "true"
+  CHECKPOINT_DISABLE: "1"
+  TF_IN_AUTOMATION: "1"
+  TF_INPUT: "0"
+  LAB_DIR: terraform/environments/lab
+defaults:
+  run:
+    shell: bash --noprofile --norc -euo pipefail {0}
+jobs:
+  quality:
+    if: ${{ github.ref == 'refs/heads/main' && inputs.confirm == 'destroy aws-001' }}
+    uses: ./.github/workflows/quality-gates.yml
+
+  destroy-plan:
+    needs: quality
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    environment: lab-plan
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      bundle_key: ${{ steps.bundle.outputs.key }}
+      bundle_sha256: ${{ steps.bundle.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/lab-session
+        with:
+          account-id: ${{ secrets.AWS_ACCOUNT_ID }}
+          role: ecel-aws-001-ci-plan
+          state-bucket: ${{ secrets.TF_STATE_BUCKET }}
+      - name: Inventário dos recursos gerenciados
+        run: |
+          terraform -chdir="$LAB_DIR" show -json | python3 -B scripts/pipeline.py inventory > "$ECEL_WORK/inventory.json"
+          { echo '### Inventário antes do destroy'; echo '```json'; cat "$ECEL_WORK/inventory.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1]))["managed_resources"] else 3)' "$ECEL_WORK/inventory.json" \
+            || { echo "state do LAB vazio: nada a destruir; execute somente a reconciliação" >&2; exit 3; }
+      - name: Destroy plan do LAB
+        env:
+          ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+          LAB_OWNER: ${{ secrets.LAB_OWNER }}
+        run: |
+          bundle="$ECEL_WORK/bundle"; mkdir -m 700 "$bundle"
+          python3 -B scripts/package.py && cp local/handlers.zip "$bundle/handlers.zip"
+          python3 -B scripts/pipeline.py tfvars --out "$ECEL_WORK/lab.tfvars.json" --account "$ACCOUNT_ID" \
+            --owner "$LAB_OWNER" --package "$bundle/handlers.zip"
+          terraform -chdir="$LAB_DIR" plan -destroy -lock=true -var-file="$ECEL_WORK/lab.tfvars.json" -out="$bundle/tfplan" \
+            > "$ECEL_WORK/plan.log" 2>&1 || { tail -n 30 "$ECEL_WORK/plan.log"; exit 1; }
+          terraform -chdir="$LAB_DIR" show -json "$bundle/tfplan" \
+            | python3 -B scripts/pipeline.py summarize --kind destroy > "$bundle/summary.md"
+          cat "$bundle/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Bundle protegido (S3 privado, sem sobrescrita)
+        id: bundle
+        env:
+          PLAN_BUCKET: ${{ secrets.PLAN_BUCKET }}
+        run: |
+          bundle="$ECEL_WORK/bundle"
+          python3 -B scripts/pipeline.py manifest --kind destroy --plan "$bundle/tfplan" --package "$bundle/handlers.zip" \
+            --summary "$bundle/summary.md" > "$bundle/manifest.json"
+          tar -C "$bundle" -cf "$ECEL_WORK/bundle.tar" tfplan handlers.zip manifest.json summary.md
+          sha=$(sha256sum "$ECEL_WORK/bundle.tar" | cut -d' ' -f1)
+          key="aws-001/${GITHUB_RUN_ID}/${GITHUB_RUN_ATTEMPT}/destroy.tar"
+          aws s3api put-object --bucket "$PLAN_BUCKET" --key "$key" --body "$ECEL_WORK/bundle.tar" \
+            --if-none-match '*' --checksum-algorithm SHA256 --metadata "bundle-sha256=$sha" --output json > /dev/null
+          rm -rf "$bundle" "$ECEL_WORK/bundle.tar" "$ECEL_WORK/lab.tfvars.json"
+          { echo "key=$key"; echo "sha256=$sha"; } >> "$GITHUB_OUTPUT"
+          { echo; echo "Bundle: \`$key\` · SHA-256 \`$sha\`"; echo "Aprovar **lab-cleanup** somente se este resumo foi revisado."; } >> "$GITHUB_STEP_SUMMARY"
+
+  destroy:
+    needs: destroy-plan
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    environment: lab-cleanup
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/lab-session
+        with:
+          account-id: ${{ secrets.AWS_ACCOUNT_ID }}
+          role: ecel-aws-001-ci-deploy
+          state-bucket: ${{ secrets.TF_STATE_BUCKET }}
+      - name: Destroy plan aprovado e íntegro
+        id: fetch
+        env:
+          PLAN_BUCKET: ${{ secrets.PLAN_BUCKET }}
+          BUNDLE_KEY: ${{ needs.destroy-plan.outputs.bundle_key }}
+          BUNDLE_SHA256: ${{ needs.destroy-plan.outputs.bundle_sha256 }}
+        run: |
+          case "$BUNDLE_KEY" in "aws-001/${GITHUB_RUN_ID}/"*/destroy.tar) ;; *) echo "bundle de outra execução" >&2; exit 3 ;; esac
+          aws s3api get-object --bucket "$PLAN_BUCKET" --key "$BUNDLE_KEY" --checksum-mode ENABLED \
+            "$ECEL_WORK/bundle.tar" --output json > /dev/null
+          echo "$BUNDLE_SHA256  $ECEL_WORK/bundle.tar" | sha256sum -c --quiet
+          bundle="$ECEL_WORK/bundle"; mkdir -m 700 "$bundle"
+          tar -C "$bundle" --no-same-owner --no-same-permissions -xf "$ECEL_WORK/bundle.tar" tfplan handlers.zip manifest.json summary.md
+          python3 -B scripts/pipeline.py verify --kind destroy --manifest "$bundle/manifest.json" \
+            --plan "$bundle/tfplan" --package "$bundle/handlers.zip" --summary "$bundle/summary.md"
+          # O resumo aprovado precisa corresponder ao plan que será aplicado (regenerado aqui, comparado byte a byte).
+          terraform -chdir="$LAB_DIR" show -json "$bundle/tfplan" | python3 -B scripts/pipeline.py summarize --kind destroy \
+            | cmp -s - "$bundle/summary.md" || { echo "resumo aprovado diverge do plan a aplicar" >&2; exit 3; }
+      - name: Aplicar o destroy plan
+        run: |
+          terraform -chdir="$LAB_DIR" apply -lock=true "$ECEL_WORK/bundle/tfplan" \
+            > "$ECEL_WORK/destroy.log" 2>&1 || { tail -n 30 "$ECEL_WORK/destroy.log"; echo "destroy incompleto: sem retry; novo destroy plan e nova revisão" >&2; exit 1; }
+          grep -E '^(Apply|Destroy) complete!' "$ECEL_WORK/destroy.log" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Encerrar uso do bundle
+        if: ${{ always() && steps.fetch.outcome != 'skipped' }}
+        env:
+          PLAN_BUCKET: ${{ secrets.PLAN_BUCKET }}
+          BUNDLE_KEY: ${{ needs.destroy-plan.outputs.bundle_key }}
+        run: aws s3api delete-object --bucket "$PLAN_BUCKET" --key "$BUNDLE_KEY" --output json > /dev/null
+
+  reconcile:
+    needs: destroy
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    environment: lab-plan
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/lab-session
+        with:
+          account-id: ${{ secrets.AWS_ACCOUNT_ID }}
+          role: ecel-aws-001-ci-plan
+          state-bucket: ${{ secrets.TF_STATE_BUCKET }}
+      - name: State vazio e ausência de resíduos
+        run: |
+          terraform -chdir="$LAB_DIR" show -json | python3 -B scripts/pipeline.py inventory > "$ECEL_WORK/inventory.json"
+          python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1]))["managed_resources"] == 0 else 3)' "$ECEL_WORK/inventory.json" \
+            || { cat "$ECEL_WORK/inventory.json"; echo "state do LAB ainda gerencia recursos" >&2; exit 3; }
+          # Diagnóstico sanitizado no log e no Step Summary, inclusive quando o reconcile recusa.
+          rc=0; python3 -B scripts/pipeline.py residuals > "$ECEL_WORK/residuals.json" || rc=$?
+          { echo '### Reconciliação'; echo '```json'; cat "$ECEL_WORK/residuals.json"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          [[ "$rc" == 0 ]] || exit "$rc"
+          {
+            echo "Preservados por design: bucket e state da Foundation, versões do state do LAB (lifecycle), resource policy de Logs da conta."
+            echo "O state do LAB permanece com serial novo e zero recursos; um novo deploy reutiliza a mesma key."
+          } >> "$GITHUB_STEP_SUMMARY"

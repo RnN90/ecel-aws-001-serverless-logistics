@@ -1,0 +1,59 @@
+# Sessão autenticada nos jobs protegidos de Deploy, Cleanup e Platform Acceptance.
+# Terraform verificado por SHA-256, troca OIDC única (credenciais STS de 1 h, mascaradas), Identity Guard
+# e backend S3 exclusivo do LAB com lock nativo. Sem action de terceiros; o AWS CLI é o da imagem do runner.
+name: LAB session
+description: Terraform verificado, OIDC, identidade e backend exclusivo do ECEL-AWS-001.
+inputs:
+  account-id:
+    description: Conta ECEL (environment secret).
+    required: true
+  role:
+    description: Nome da role CI (ecel-aws-001-ci-plan ou ecel-aws-001-ci-deploy).
+    required: true
+  state-bucket:
+    description: Bucket de state (environment secret).
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Terraform, OIDC e identidade
+      shell: bash --noprofile --norc -euo pipefail {0}
+      env:
+        ACCOUNT_ID: ${{ inputs.account-id }}
+        ROLE: ${{ inputs.role }}
+        STATE_BUCKET: ${{ inputs.state-bucket }}
+      run: |
+        echo "::add-mask::$ACCOUNT_ID"
+        echo "::add-mask::$STATE_BUCKET"
+        case "$ROLE" in ecel-aws-001-ci-plan|ecel-aws-001-ci-deploy) ;; *) echo "role não autorizada" >&2; exit 3 ;; esac
+        work="$RUNNER_TEMP/ecel"
+        mkdir -m 700 "$work"
+        python3 -B scripts/pipeline.py install-terraform --prefix "$work/bin" --cache "$work/cache" >/dev/null
+        echo "$work/bin" >> "$GITHUB_PATH"
+        "$work/bin/terraform" version
+        aws --version
+        session="gha-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${GITHUB_JOB}"
+        python3 -B scripts/pipeline.py oidc-token --out "$work/oidc-token"
+        aws sts assume-role-with-web-identity --region us-east-1 --no-sign-request --output json --no-cli-pager \
+          --role-arn "arn:aws:iam::${ACCOUNT_ID}:role/ecel/ci/${ROLE}" --role-session-name "$session" \
+          --duration-seconds 3600 --web-identity-token "file://$work/oidc-token" \
+          | python3 -B scripts/pipeline.py session-env --github-env "$GITHUB_ENV"
+        rm -f "$work/oidc-token"
+        {
+          echo "TF_DATA_DIR=$work/tf-data"
+          echo "ECEL_WORK=$work"
+          echo "ECEL_SESSION=$session"
+        } >> "$GITHUB_ENV"
+    - name: Identity Guard e backend do LAB
+      shell: bash --noprofile --norc -euo pipefail {0}
+      env:
+        ACCOUNT_ID: ${{ inputs.account-id }}
+        ROLE: ${{ inputs.role }}
+        STATE_BUCKET: ${{ inputs.state-bucket }}
+      run: |
+        aws sts get-caller-identity --output json --no-cli-pager \
+          | python3 -B scripts/pipeline.py identity --account "$ACCOUNT_ID" --role "$ROLE" --session "$ECEL_SESSION"
+        grep -Eqx '[[:space:]]*key[[:space:]]*=[[:space:]]*"labs/aws-001/lab/terraform.tfstate"' terraform/environments/lab/backend.tf
+        terraform -chdir=terraform/environments/lab init -input=false -lockfile=readonly \
+          -backend-config="bucket=$STATE_BUCKET" > "$ECEL_WORK/init.log" 2>&1 || { tail -n 20 "$ECEL_WORK/init.log"; exit 1; }
+        echo "backend: labs/aws-001/lab/terraform.tfstate (use_lockfile)"

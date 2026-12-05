@@ -1,0 +1,191 @@
+# Deployment do ECEL-AWS-001: Quality Gates → Plan (lab-plan) → aprovação humana → Apply (lab-deploy) → Acceptance.
+# - Somente workflow_dispatch na main; nenhum deployment automático por push.
+# - id-token: write somente nos jobs autenticados; Quality Gates sem credenciais em job separado.
+# - O apply aplica exclusivamente o saved plan desta execução (bundle privado em S3 com SSE-KMS, SHA-256
+#   vinculado a repositório, commit, workflow, run, toolchain, lockfile e backend). Nenhum novo plan o substitui.
+# - Logs públicos não recebem o plan: somente um resumo com endereços, tipos e ações.
+# - Concurrency compartilhada com o cleanup.yml; um apply em andamento nunca é cancelado.
+# - Cada job autenticado de plan/apply executa probes não destrutivos de isolamento (scripts/isolation_probe.sh).
+name: Deploy
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ecel-aws-001-lab-state
+  cancel-in-progress: false
+env:
+  AWS_REGION: us-east-1
+  AWS_DEFAULT_REGION: us-east-1
+  AWS_EC2_METADATA_DISABLED: "true"
+  CHECKPOINT_DISABLE: "1"
+  TF_IN_AUTOMATION: "1"
+  TF_INPUT: "0"
+  LAB_DIR: terraform/environments/lab
+defaults:
+  run:
+    shell: bash --noprofile --norc -euo pipefail {0}
+jobs:
+  quality:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    uses: ./.github/workflows/quality-gates.yml
+
+  plan:
+    needs: quality
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    environment: lab-plan
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      bundle_key: ${{ steps.bundle.outputs.key }}
+      bundle_sha256: ${{ steps.bundle.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/lab-session
+        with:
+          account-id: ${{ secrets.AWS_ACCOUNT_ID }}
+          role: ecel-aws-001-ci-plan
+          state-bucket: ${{ secrets.TF_STATE_BUCKET }}
+      - name: Isolamento da ci-plan (probes não destrutivos)
+        env:
+          ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+          STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
+        run: scripts/isolation_probe.sh plan
+      - name: Preflight P1 (concorrência Lambda)
+        run: |
+          aws lambda get-account-settings --output json --no-cli-pager \
+            | python3 -B scripts/pipeline.py preflight | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Plan do LAB
+        env:
+          ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+          LAB_OWNER: ${{ secrets.LAB_OWNER }}
+        run: |
+          bundle="$ECEL_WORK/bundle"; mkdir -m 700 "$bundle"
+          python3 -B scripts/package.py && cp local/handlers.zip "$bundle/handlers.zip"
+          python3 -B scripts/pipeline.py tfvars --out "$ECEL_WORK/lab.tfvars.json" --account "$ACCOUNT_ID" \
+            --owner "$LAB_OWNER" --package "$bundle/handlers.zip"
+          terraform -chdir="$LAB_DIR" plan -lock=true -var-file="$ECEL_WORK/lab.tfvars.json" -out="$bundle/tfplan" \
+            > "$ECEL_WORK/plan.log" 2>&1 || { tail -n 30 "$ECEL_WORK/plan.log"; exit 1; }
+          terraform -chdir="$LAB_DIR" show -json "$bundle/tfplan" \
+            | python3 -B scripts/pipeline.py summarize --kind apply > "$bundle/summary.md"
+          cat "$bundle/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Bundle protegido (S3 privado, sem sobrescrita)
+        id: bundle
+        env:
+          PLAN_BUCKET: ${{ secrets.PLAN_BUCKET }}
+        run: |
+          bundle="$ECEL_WORK/bundle"
+          python3 -B scripts/pipeline.py manifest --kind apply --plan "$bundle/tfplan" --package "$bundle/handlers.zip" \
+            --summary "$bundle/summary.md" > "$bundle/manifest.json"
+          tar -C "$bundle" -cf "$ECEL_WORK/bundle.tar" tfplan handlers.zip manifest.json summary.md
+          sha=$(sha256sum "$ECEL_WORK/bundle.tar" | cut -d' ' -f1)
+          key="aws-001/${GITHUB_RUN_ID}/${GITHUB_RUN_ATTEMPT}/apply.tar"
+          aws s3api put-object --bucket "$PLAN_BUCKET" --key "$key" --body "$ECEL_WORK/bundle.tar" \
+            --if-none-match '*' --checksum-algorithm SHA256 --metadata "bundle-sha256=$sha" --output json > /dev/null
+          rm -rf "$bundle" "$ECEL_WORK/bundle.tar" "$ECEL_WORK/lab.tfvars.json"
+          { echo "key=$key"; echo "sha256=$sha"; } >> "$GITHUB_OUTPUT"
+          { echo; echo "Bundle: \`$key\` · SHA-256 \`$sha\`"; echo "Aprovar **lab-deploy** somente se este resumo foi revisado."; } >> "$GITHUB_STEP_SUMMARY"
+
+  apply:
+    needs: plan
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    environment: lab-deploy
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/lab-session
+        with:
+          account-id: ${{ secrets.AWS_ACCOUNT_ID }}
+          role: ecel-aws-001-ci-deploy
+          state-bucket: ${{ secrets.TF_STATE_BUCKET }}
+      - name: Isolamento da ci-deploy (probes não destrutivos)
+        env:
+          ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+          STATE_BUCKET: ${{ secrets.TF_STATE_BUCKET }}
+        run: scripts/isolation_probe.sh deploy
+      - name: Bundle aprovado e íntegro
+        id: fetch
+        env:
+          PLAN_BUCKET: ${{ secrets.PLAN_BUCKET }}
+          BUNDLE_KEY: ${{ needs.plan.outputs.bundle_key }}
+          BUNDLE_SHA256: ${{ needs.plan.outputs.bundle_sha256 }}
+        run: |
+          case "$BUNDLE_KEY" in "aws-001/${GITHUB_RUN_ID}/"*/apply.tar) ;; *) echo "bundle de outra execução" >&2; exit 3 ;; esac
+          aws s3api get-object --bucket "$PLAN_BUCKET" --key "$BUNDLE_KEY" --checksum-mode ENABLED \
+            "$ECEL_WORK/bundle.tar" --output json > /dev/null
+          echo "$BUNDLE_SHA256  $ECEL_WORK/bundle.tar" | sha256sum -c --quiet
+          bundle="$ECEL_WORK/bundle"; mkdir -m 700 "$bundle"
+          tar -C "$bundle" --no-same-owner --no-same-permissions -xf "$ECEL_WORK/bundle.tar" tfplan handlers.zip manifest.json summary.md
+          python3 -B scripts/pipeline.py verify --kind apply --manifest "$bundle/manifest.json" \
+            --plan "$bundle/tfplan" --package "$bundle/handlers.zip" --summary "$bundle/summary.md"
+          # O resumo aprovado precisa corresponder ao plan que será aplicado (regenerado aqui, comparado byte a byte).
+          terraform -chdir="$LAB_DIR" show -json "$bundle/tfplan" | python3 -B scripts/pipeline.py summarize --kind apply \
+            | cmp -s - "$bundle/summary.md" || { echo "resumo aprovado diverge do plan a aplicar" >&2; exit 3; }
+      - name: Aplicar o saved plan
+        run: |
+          terraform -chdir="$LAB_DIR" apply -lock=true "$ECEL_WORK/bundle/tfplan" \
+            > "$ECEL_WORK/apply.log" 2>&1 || { tail -n 30 "$ECEL_WORK/apply.log"; echo "apply incompleto: sem retry; novo plan e nova revisão" >&2; exit 1; }
+          grep -E '^Apply complete!' "$ECEL_WORK/apply.log" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Encerrar uso do bundle
+        if: ${{ always() && steps.fetch.outcome != 'skipped' }}
+        env:
+          PLAN_BUCKET: ${{ secrets.PLAN_BUCKET }}
+          BUNDLE_KEY: ${{ needs.plan.outputs.bundle_key }}
+        run: aws s3api delete-object --bucket "$PLAN_BUCKET" --key "$BUNDLE_KEY" --output json > /dev/null
+
+  acceptance:
+    needs: apply
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    environment: lab-plan
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/lab-session
+        with:
+          account-id: ${{ secrets.AWS_ACCOUNT_ID }}
+          role: ecel-aws-001-ci-plan
+          state-bucket: ${{ secrets.TF_STATE_BUCKET }}
+      - name: No-op plan e inventário
+        env:
+          ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+          LAB_OWNER: ${{ secrets.LAB_OWNER }}
+        run: |
+          python3 -B scripts/package.py && mkdir -m 700 "$ECEL_WORK/bundle" && cp local/handlers.zip "$ECEL_WORK/bundle/handlers.zip"
+          python3 -B scripts/pipeline.py tfvars --out "$ECEL_WORK/lab.tfvars.json" --account "$ACCOUNT_ID" \
+            --owner "$LAB_OWNER" --package "$ECEL_WORK/bundle/handlers.zip"
+          terraform -chdir="$LAB_DIR" plan -lock=true -var-file="$ECEL_WORK/lab.tfvars.json" -out="$ECEL_WORK/noop.tfplan" \
+            > "$ECEL_WORK/noop.log" 2>&1 || { tail -n 30 "$ECEL_WORK/noop.log"; exit 1; }
+          terraform -chdir="$LAB_DIR" show -json "$ECEL_WORK/noop.tfplan" \
+            | python3 -B scripts/pipeline.py summarize --kind noop | tee -a "$GITHUB_STEP_SUMMARY"
+          terraform -chdir="$LAB_DIR" show -json | python3 -B scripts/pipeline.py inventory > "$ECEL_WORK/inventory.json"
+          { echo '### Inventário'; echo '```json'; cat "$ECEL_WORK/inventory.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Sondas de aceite
+        run: |
+          for fn in ingest consume; do
+            aws lambda get-function-configuration --function-name "ecel-aws-001-lab-$fn" \
+              --query '[State, LastUpdateStatus]' --output text --no-cli-pager | grep -qx $'Active\tSuccessful'
+          done
+          aws apigatewayv2 get-apis --query "length(Items[?Name=='ecel-aws-001-lab-api'])" --output text | grep -qx 1
+          echo "Funções Active/Successful e HTTP API presentes." | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Lifecycle, custo e handoff
+        run: |
+          {
+            echo "### Lifecycle sob demanda"
+            echo "O LAB permanece provisionado até o owner disparar cleanup.yml; nada é removido automaticamente."
+            echo "Custo estimado: meta de USD 1 por exercício (Lambda, API, SQS, DynamoDB on-demand e logs de 7 dias); o Budget só alerta."
+            echo "Handoff: desafios hands-on com o Permission Set ECEL-AWS-001-Exercise."
+          } >> "$GITHUB_STEP_SUMMARY"

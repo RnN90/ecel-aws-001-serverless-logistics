@@ -1,0 +1,13 @@
+{
+  "scripts/bootstrap_quality.py": "bab5bc231df34474ac11dd47288f244bdb19acb1f47043c5a680e663cae9878f",
+  "scripts/portable_quality.py": "a40165942cac93ea6869f6d0e68c5cbce9533ca30777c76ab0531b5fbeec2545",
+  "scripts/quality_gates.py": "424f840ee71fefbc46ec6656d858704d7fc553237c7cc8064d15b7ab9f5cb9ee",
+  "scripts/rs001_guard.py": "01f30e84403eaa4453358cf620028b1dfec56a32672252137e73d61470faf9cb",
+  "scripts/rb002_guard.py": "70f6b48b9eeb028b696e72f8fa4b2cb2f6b5065455cc0e33bf86aeb5f71eee4e",
+  "scripts/repository_checks.py": "f7b3f09ecc1368955877855f7a4f45ab773ef619f8c61aac2d0652d5258e0ed0",
+  "scripts/audit_quality_tools.py": "afe24dac5833beceea2fe7077591cbb79a9f84a069089f7f737e813547898fc6",
+  "governance/portable-toolchain.lock.json": "788ce645f205e903df8a1d6629598656d9c6ec3d2a1c4e6f02725cf28be2e2db",
+  "governance/quality-requirements.lock": "3b782f94344d44d0a4eb8f3e01779416740ab9aa50848d04c4542165efabbfd1",
+  "governance/tflint-builtin.hcl": "47c7d922abb5f4d1704e291c92964491dc74dae658b9278245a5341aad954b8a",
+  ".terraform-version": "0601a73745f88b6e8d4dd4aef07de654aa4f16e2170bfd5dbf32245aeff33d1e"
+}

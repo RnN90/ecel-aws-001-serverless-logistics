@@ -1,0 +1,9 @@
+{
+  "program": "ECEL",
+  "environment": "lab",
+  "data_classification": "synthetic",
+  "cost_center": "ecel-learning",
+  "lab_id": "aws-001",
+  "region": "us-east-1",
+  "budget_usd": 1
+}

@@ -1,0 +1,53 @@
+# Quality Gates do Golden Path, chamados por ci.yml, deploy.yml e cleanup.yml no mesmo commit (referência local).
+# Sem credenciais cloud, sem id-token, sem secrets, sem cache e sem artifacts: a evidência fica no job summary.
+# TFLint e Trivy ficam BLOCKED (nunca executados) sem aceite remoto vigente; secrets fica DEFERRED (RS-003).
+# DEFERRED nunca conta como PASS, e BLOCKED reprova o job.
+name: Quality Gates
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  quality:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash --noprofile --norc -euo pipefail {0}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Runner context
+        run: |
+          {
+            echo "TOOLCHAIN=$RUNNER_TEMP/ecel-quality"
+            echo "PROVIDER_MIRROR=$RUNNER_TEMP/ecel-providers"
+            echo "QUALITY_EVIDENCE=$RUNNER_TEMP/ecel-evidence"
+          } >> "$GITHUB_ENV"
+          echo "commit=$GITHUB_SHA image=$ImageOS $ImageVersion arch=$(uname -m) environment=$RUNNER_ENVIRONMENT"
+          # AZURE_EXTENSION_DIR é configuração da imagem do runner (extensões do Azure CLI), não credencial.
+          env | cut -d= -f1 | grep -E '^(AWS_|AZURE_|ARM_|ACTIONS_ID_TOKEN_)' | grep -vx 'AZURE_EXTENSION_DIR' \
+            && { echo "credencial cloud no job de qualidade" >&2; exit 3; } || true
+      - name: Repository standards
+        run: make repository-check
+      - name: Bootstrap da toolchain fixada (SHA-256)
+        run: python3 -B scripts/bootstrap_quality.py --prefix "$TOOLCHAIN" --cache-dir "$RUNNER_TEMP/ecel-cache/artifacts"
+      - name: Provider AWS verificado pelo lockfile
+        run: |
+          # O mirror exige os módulos instalados; o módulo é local (sem rede) e o data dir fica fora do checkout.
+          export TF_DATA_DIR="$RUNNER_TEMP/ecel-mirror-data"
+          "$TOOLCHAIN/bin/terraform" -chdir=terraform/environments/lab get -no-color
+          "$TOOLCHAIN/bin/terraform" -chdir=terraform/environments/lab providers mirror -platform=linux_amd64 "$PROVIDER_MIRROR"
+      - name: Quality Gates (fail-closed)
+        run: make quality TOOLCHAIN="$TOOLCHAIN" PROVIDER_MIRROR="$PROVIDER_MIRROR" QUALITY_EVIDENCE="$QUALITY_EVIDENCE"
+      - name: Evidence summary
+        if: ${{ always() }}
+        run: |
+          {
+            echo "## Quality Gates"
+            echo "Commit: $GITHUB_SHA · Run: $GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+            if [ -f "$QUALITY_EVIDENCE/summary.json" ]; then echo '```json'; cat "$QUALITY_EVIDENCE/summary.json"; echo '```'; fi
+          } >> "$GITHUB_STEP_SUMMARY"

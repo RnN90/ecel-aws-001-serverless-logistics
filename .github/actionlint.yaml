@@ -1,0 +1,6 @@
+# actionlint 1.7.7 (toolchain homologada) não reconhece ubuntu-26.04; 1.7.12 e o main do upstream também não
+# (rule_runner_label.go conhece até ubuntu-24.04). Declarar o rótulo é o mecanismo documentado pelo actionlint.
+# Override restrito a este único rótulo GitHub-hosted; tests/test_workflows.py recusa qualquer ampliação.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04

@@ -1,0 +1,21 @@
+# Estado local, caches e evidências de execução
+local/
+validation/ci-evidence/
+requirements-audit.txt
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Terraform: providers locais, state e plans nunca são versionados
+.terraform/
+*.tfstate*
+*.tfplan
+
+# Credenciais
+.env
+*.pem
+.venv/
+*.tfvars
+*.tfvars.json
+backend.hcl

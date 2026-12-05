@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "decision": "DECISION-06",
+  "status": "APPROVED_WITH_CONDITIONS",
+  "approved_on": "2026-12-01",
+  "expires_on": "2026-12-28",
+  "enforcement_cutoff": "Recusa a partir de expires_on (fronteira de data UTC), como a RS-001",
+  "auto_renew": false,
+  "fixed_or_eliminated": false,
+  "scan_exit_codes_must_remain_raw": true,
+  "scope": {
+    "repository_binding": "governance/repository.json (owner, name, repository_id)",
+    "job": "quality",
+    "reusable_workflow": ".github/workflows/quality-gates.yml",
+    "caller_workflows": [
+      ".github/workflows/ci.yml",
+      ".github/workflows/deploy.yml",
+      ".github/workflows/cleanup.yml"
+    ],
+    "events": "pull_request do próprio repositório; push e workflow_dispatch somente na main. Forks: BLOCKED",
+    "runner": "GitHub-hosted ubuntu-26.04 X64, efêmero, timeout do job de 25 min",
+    "credentials": "nenhuma credencial cloud, sem id-token: write, GITHUB_TOKEN contents: read, sem secrets",
+    "versions": {
+      "tflint": "0.66.0",
+      "trivy": "0.77.0"
+    }
+  },
+  "residual_risk": "Binários com vulnerabilidades conhecidas processam conteúdo do repositório. Um scanner comprometido pode afetar o runner efêmero ou falsificar o próprio resultado. A revisão humana do plan não substitui a análise automatizada.",
+  "revocation": "Remover este registro ou registrar stop_flags.owner_suspended=true: os gates voltam a BLOCKED.",
+  "upstream_review": {
+    "checked_at": "2026-12-04T00:21:33+00:00",
+    "latest_versions": {
+      "tflint": "0.66.0",
+      "trivy": "0.77.0"
+    },
+    "sources": [
+      "https://github.com/terraform-linters/tflint/releases",
+      "https://github.com/aquasecurity/trivy/releases"
+    ],
+    "maximum_age_hours": 24,
+    "finding": "Revisão de 04/12/2026 00:21Z (releases e security advisories oficiais via API do GitHub). TFLint v0.66.0 continua a release mais recente; a main upstream já usa otel v1.47.0 (corrige CVE-2026-128085), ainda sem release: a exceção continua necessária e sem alteração. Trivy v0.77.0 continua a mais recente; os advisories publicados afetam só versões anteriores (<0.72.0, =0.69.4, <0.51.2). SHA-256 fixados iguais aos checksums oficiais (tflint_linux_amd64.zip 22be11ca…1e2e; trivy_0.77.0_Linux-64bit.tar.gz c9504e6f…d9a6). Revisão anterior: 02/12/2026 02:14Z (Trivy 0.77.0 adotado; CVE-2026-128085 corrigido nele).",
+    "late_review_effect": "WARNING (não renova o aceite). Bloqueiam: aceite expirado ou suspenso, versão fora do escopo, release oficial nova registrada, revisão com data futura e falha de integridade."
+  },
+  "stop_flags": {
+    "owner_suspended": false,
+    "related_incident_reported": false,
+    "new_material_evidence": false
+  },
+  "reassessment": {
+    "date": "2026-12-01",
+    "trigger": "Trivy v0.77.0",
+    "result": "Trivy atualizado para versão corrigida; escopo de risco reduzido ao TFLint 0.66.0; aceite não renovado (validade e condições inalteradas)"
+  },
+  "binding_history": [
+    {
+      "repository": "RnN90/ecel-aws-001-serverless-logistics",
+      "repository_id": "1476721628",
+      "from": "2026-12-01",
+      "until": "2026-12-04",
+      "note": "Vínculo original da aprovação de 2026-12-01; as evidências anteriores pertencem a este repositório, retirado na publicação do baseline limpo."
+    },
+    {
+      "repository": "RnN90/ecel-aws-001-serverless-logistics",
+      "repository_id": "1484102788",
+      "from": "2026-12-04",
+      "note": "Repositório recriado com o mesmo nome e histórico independente. Vínculo operacional autorizado pelo proprietário em 2026-12-04; decisão, validade e condições inalteradas."
+    }
+  ]
+}
