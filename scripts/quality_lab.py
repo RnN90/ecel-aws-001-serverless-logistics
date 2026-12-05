@@ -1,4 +1,9 @@
-"""Roteia gates do Golden Path para o root e o módulo reais, somente offline."""
+"""Roteia gates do Golden Path para o root e o módulo reais, somente offline.
+
+O módulo `queue` vem do catálogo ecel-modules, adquirido antes por `terraform get` e conferido no SHA fixado
+(`acquired_modules`). Sem a aquisição verificada nada roda: o Trivy do root, sem modules.json, baixaria o módulo
+por conta própria.
+"""
 
 import argparse
 import json
@@ -11,10 +16,10 @@ from portable_quality import PortableToolchain
 from quality_gates import run
 from remote_scanner_guard import check as remote_check
 from rs001_guard import check
+from terraform_offline import acquired_modules
 
 ROOT = Path(__file__).resolve().parents[1]
 IAC = ROOT / "terraform/environments/lab"
-MODULE = ROOT / "terraform/modules/work-queue"
 
 
 class LabToolchain(PortableToolchain):  # type: ignore[misc]
@@ -48,15 +53,17 @@ def main() -> int:
     portable = LabToolchain(args.toolchain, ROOT / "local/cache")
     portable.verify()
     statuses = []
+    # Mesmos gates de antes sobre o módulo, agora no conteúdo remoto adquirido e verificado.
+    module = acquired_modules()["queue"]
     for gate, project in [
         ("secrets", ROOT),
         ("policy", IAC),
         ("documentation", IAC),
-        ("documentation", MODULE),
+        ("documentation", module),
         ("terraform-lint", IAC),
-        ("terraform-lint", MODULE),
+        ("terraform-lint", module),
         ("terraform-security", IAC),
-        ("terraform-security", MODULE),
+        ("terraform-security", module),
     ]:
         target = args.evidence / project.name / gate
         if gate in {"terraform-security", "terraform-lint"} and not remote:

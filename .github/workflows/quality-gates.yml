@@ -35,11 +35,12 @@ jobs:
         run: make repository-check
       - name: Bootstrap da toolchain fixada (SHA-256)
         run: python3 -B scripts/bootstrap_quality.py --prefix "$TOOLCHAIN" --cache-dir "$RUNNER_TEMP/ecel-cache/artifacts"
-      - name: Provider AWS verificado pelo lockfile
+      - name: Módulos fixados por SHA e provider AWS verificado pelo lockfile
         run: |
-          # O mirror exige os módulos instalados; o módulo é local (sem rede) e o data dir fica fora do checkout.
-          export TF_DATA_DIR="$RUNNER_TEMP/ecel-mirror-data"
-          "$TOOLCHAIN/bin/terraform" -chdir=terraform/environments/lab get -no-color
+          # Única etapa com rede: o terraform get obtém os módulos Git fixados por SHA completo (manifest em
+          # terraform/environments/lab/.terraform, ignorado pelo Git) e o mirror obtém o provider pelo lockfile.
+          # Os gates seguintes conferem o commit de cada módulo e só usam o que foi adquirido aqui.
+          make terraform-modules TOOLCHAIN="$TOOLCHAIN"
           "$TOOLCHAIN/bin/terraform" -chdir=terraform/environments/lab providers mirror -platform=linux_amd64 "$PROVIDER_MIRROR"
       - name: Quality Gates (fail-closed)
         run: make quality TOOLCHAIN="$TOOLCHAIN" PROVIDER_MIRROR="$PROVIDER_MIRROR" QUALITY_EVIDENCE="$QUALITY_EVIDENCE"
