@@ -31,30 +31,18 @@ O provider mock não verifica limites nem permissões da conta. A pipeline aplic
 
 | Name | Source | Version |
 | ---- | ------ | ------- |
-| <a name="module_queue"></a> [queue](#module\_queue) | git::https://github.com/RnN90/ecel-modules.git//modules/aws/work-queue | 9528c6bdcbbc26bf86ceaa16ff58ed17a852807d |
+| <a name="module_api"></a> [api](#module\_api) | git::https://github.com/RnN90/ecel-modules.git//modules/aws/http-api-lambda | 0b0aebb9c283b6ab96e11555a110efe64e91b83f |
+| <a name="module_dlq_alarm"></a> [dlq\_alarm](#module\_dlq\_alarm) | git::https://github.com/RnN90/ecel-modules.git//modules/aws/dlq-alarm | 0b0aebb9c283b6ab96e11555a110efe64e91b83f |
+| <a name="module_events"></a> [events](#module\_events) | git::https://github.com/RnN90/ecel-modules.git//modules/aws/eventbridge-sqs-route | 0b0aebb9c283b6ab96e11555a110efe64e91b83f |
+| <a name="module_function"></a> [function](#module\_function) | git::https://github.com/RnN90/ecel-modules.git//modules/aws/lambda-function | 0b0aebb9c283b6ab96e11555a110efe64e91b83f |
+| <a name="module_queue"></a> [queue](#module\_queue) | git::https://github.com/RnN90/ecel-modules.git//modules/aws/work-queue | 0b0aebb9c283b6ab96e11555a110efe64e91b83f |
+| <a name="module_table"></a> [table](#module\_table) | git::https://github.com/RnN90/ecel-modules.git//modules/aws/dynamodb-table | 0b0aebb9c283b6ab96e11555a110efe64e91b83f |
 
 ## Resources
 
 | Name | Type |
 | ---- | ---- |
-| [aws_apigatewayv2_api.api](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/apigatewayv2_api) | resource |
-| [aws_apigatewayv2_integration.ingest](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/apigatewayv2_integration) | resource |
-| [aws_apigatewayv2_route.ingest](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/apigatewayv2_route) | resource |
-| [aws_apigatewayv2_stage.lab](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/apigatewayv2_stage) | resource |
-| [aws_cloudwatch_event_bus.shipments](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/cloudwatch_event_bus) | resource |
-| [aws_cloudwatch_event_rule.updates](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/cloudwatch_event_rule) | resource |
-| [aws_cloudwatch_event_target.work](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/cloudwatch_event_target) | resource |
-| [aws_cloudwatch_log_group.access](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/cloudwatch_log_group) | resource |
-| [aws_cloudwatch_log_group.function](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/cloudwatch_log_group) | resource |
-| [aws_cloudwatch_metric_alarm.dlq](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/cloudwatch_metric_alarm) | resource |
-| [aws_dynamodb_table.shipments](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/dynamodb_table) | resource |
-| [aws_iam_role.function](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/iam_role) | resource |
-| [aws_iam_role_policy.function](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/iam_role_policy) | resource |
 | [aws_lambda_event_source_mapping.work](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/lambda_event_source_mapping) | resource |
-| [aws_lambda_function.handler](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/lambda_function) | resource |
-| [aws_lambda_permission.ingest](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/lambda_permission) | resource |
-| [aws_sqs_queue.delivery_dlq](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/sqs_queue) | resource |
-| [aws_sqs_queue_policy.delivery](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/sqs_queue_policy) | resource |
 
 ## Inputs
 

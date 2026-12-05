@@ -53,19 +53,23 @@ def main() -> int:
     portable = LabToolchain(args.toolchain, ROOT / "local/cache")
     portable.verify()
     statuses = []
-    # Mesmos gates de antes sobre o módulo, agora no conteúdo remoto adquirido e verificado.
-    module = acquired_modules()["queue"]
-    for gate, project in [
-        ("secrets", ROOT),
-        ("policy", IAC),
-        ("documentation", IAC),
-        ("documentation", module),
-        ("terraform-lint", IAC),
-        ("terraform-lint", module),
-        ("terraform-security", IAC),
-        ("terraform-security", module),
+    # Root do LAB e cada módulo remoto declarado no HCL, conferido contra o manifest e o SHA fixado.
+    consumed = acquired_modules()
+    # terraform-docs no mesmo diretório dentro do clone verificado: as cópias do terraform get não têm o
+    # lockfile do catálogo, que define a coluna de versões do README. Lint e security usam o diretório consumido.
+    reference = acquired_modules(reference=True)
+    projects = [("lab", IAC, IAC)] + [
+        (f"module.{key}", path, reference[key]) for key, path in consumed.items()
+    ]
+    for name, project, gate in [
+        (ROOT.name, ROOT, "secrets"),
+        ("lab", IAC, "policy"),
+    ] + [
+        (name, documented if gate == "documentation" else project, gate)
+        for gate in ("documentation", "terraform-lint", "terraform-security")
+        for name, project, documented in projects
     ]:
-        target = args.evidence / project.name / gate
+        target = args.evidence / name / gate
         if gate in {"terraform-security", "terraform-lint"} and not remote:
             assert args.acceptance is not None
             try:
@@ -79,7 +83,7 @@ def main() -> int:
                 statuses.append(
                     {
                         "gate": gate,
-                        "target": project.name,
+                        "target": name,
                         "status": "BLOCKED",
                         "reason": str(exc),
                     }
@@ -95,7 +99,7 @@ def main() -> int:
             policy_directory=ROOT / "governance/policy",
         )
         for result in json.loads((target / "results.json").read_text()):
-            statuses.append(result | {"target": project.name})
+            statuses.append(result | {"target": name})
     packages = tomllib.loads((ROOT / "uv.lock").read_text())["package"]
     dependencies = [item for item in packages if item["source"] != {"virtual": "."}]
     statuses.append(

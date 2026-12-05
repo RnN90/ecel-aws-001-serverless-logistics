@@ -25,7 +25,7 @@ variables {
 run "local_contract" {
   command = plan
   assert {
-    condition     = aws_apigatewayv2_route.ingest.authorization_type == "AWS_IAM" && aws_lambda_permission.ingest.source_account == var.account_id
+    condition     = module.api.route_authorization_type == "AWS_IAM" && module.api.permission_source_account == var.account_id
     error_message = "A rota exige IAM e escopo da conta."
   }
   assert {
@@ -33,11 +33,11 @@ run "local_contract" {
     error_message = "Retry precisa respeitar falhas por mensagem."
   }
   assert {
-    condition     = length(local.tags) == 6 && !contains(keys(local.tags), "expires_at") && alltrue([for g in aws_cloudwatch_log_group.function : g.retention_in_days == 7])
+    condition     = length(local.tags) == 6 && !contains(keys(local.tags), "expires_at") && alltrue([for f in module.function : f.log_retention_days == 7])
     error_message = "Conferir tags (sem expiração) e retenção."
   }
   assert {
-    condition     = module.queue.dlq_name != aws_sqs_queue.delivery_dlq.name && aws_cloudwatch_event_target.work.retry_policy[0].maximum_retry_attempts == 5
+    condition     = module.queue.dlq_name != module.events.dead_letter_queue_name && module.events.maximum_retry_attempts == 5
     error_message = "DLQs distintas e retry limitado."
   }
 }

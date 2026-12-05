@@ -2,6 +2,35 @@
 
 ## Unreleased
 
+### Módulos consumidos do ecel-modules v0.2.0 (Phase 02.1.2)
+
+- **Composição.** O root deixa de declarar recursos próprios, exceto o event source mapping, e consome do catálogo, pelo SHA completo do release: `dynamodb-table`, `eventbridge-sqs-route`, `lambda-function` (for_each por handler), `http-api-lambda` e `dlq-alarm`, além do `work-queue`.
+- **Equivalência.** Comparação offline com a `main` anterior:
+  - plan completo com state vazio: 27 recursos, com tipos, ações e atributos idênticos;
+  - grafo de dependências idêntico depois do mapeamento.
+  
+  O `for_each` das funções itera só o ambiente, como antes: as permissões vêm de um mapa à parte, para que log groups e roles não passem a esperar a fila.
+- **Endereços.** `moved.tf` registra os 23 endereços renomeados. Os 4 restantes não mudam: o ESM e os três recursos de `module.queue`.
+- **Verificação genérica dos módulos remotos.** `terraform_offline.acquired_modules` confere cada chamada `module` do HCL:
+  - fonte do catálogo com SHA completo;
+  - entrada correspondente no manifest e diretório consumido;
+  - clone no commit exato e sem alterações;
+  - cópias com exatamente os arquivos não ocultos do commit, com o mesmo conteúdo (blob Git);
+  - manifest sem keys duplicadas e com exatamente as chamadas do HCL;
+  - `.terraform/modules` sem entradas extras.
+  
+  A única diferença tolerada é a da aquisição nativa: o `terraform get` copia o pacote para as demais keys sem as entradas ocultas. São recusados:
+  - arquivos a mais, ocultos ou não, ou com conteúdo divergente;
+  - symlinks, inclusive no commit do catálogo;
+  - clone com arquivos ignorados ou em outro commit;
+  - diretórios a mais ou caminhos divergentes.
+  
+  `tests/test_remote_modules.py` cobre esses casos com um repositório Git sintético, sem rede.
+  
+  `quality_lab.py` aplica documentation, lint e security a cada módulo verificado, sem referência fixa ao `queue`.
+- **Testes de composição** preservados, agora pelos outputs dos módulos: rota IAM, conta de origem, retenção dos logs, DLQs distintas e retry limitado.
+- **Revisão upstream dos scanners** atualizada em 05/12/2026 16:31Z: TFLint 0.66.0 e Trivy 0.77.0 continuam as mais recentes. O aceite não foi renovado: aprovação, validade e condições estão inalteradas.
+
 ### Work Queue consumido do ecel-modules (Phase 02.1.1)
 
 - `module "queue"` passa a consumir `modules/aws/work-queue` do catálogo ecel-modules v0.1.0 (ADR-015), fixado pelo SHA completo do commit do release. Ficam inalterados: nome do bloco, endereços (`module.queue.aws_sqs_queue.{work,dlq}`, `module.queue.aws_sqs_queue_redrive_allow_policy.dlq`), inputs e configuração. O grafo do Terraform é idêntico ao da versão local.
