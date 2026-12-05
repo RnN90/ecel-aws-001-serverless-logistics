@@ -28,7 +28,7 @@
   "residual_risk": "Binários com vulnerabilidades conhecidas processam conteúdo do repositório. Um scanner comprometido pode afetar o runner efêmero ou falsificar o próprio resultado. A revisão humana do plan não substitui a análise automatizada.",
   "revocation": "Remover este registro ou registrar stop_flags.owner_suspended=true: os gates voltam a BLOCKED.",
   "upstream_review": {
-    "checked_at": "2026-12-04T00:21:33+00:00",
+    "checked_at": "2026-12-05T16:31:23+00:00",
     "latest_versions": {
       "tflint": "0.66.0",
       "trivy": "0.77.0"
@@ -38,7 +38,7 @@
       "https://github.com/aquasecurity/trivy/releases"
     ],
     "maximum_age_hours": 24,
-    "finding": "Revisão de 04/12/2026 00:21Z (releases e security advisories oficiais via API do GitHub). TFLint v0.66.0 continua a release mais recente; a main upstream já usa otel v1.47.0 (corrige CVE-2026-128085), ainda sem release: a exceção continua necessária e sem alteração. Trivy v0.77.0 continua a mais recente; os advisories publicados afetam só versões anteriores (<0.72.0, =0.69.4, <0.51.2). SHA-256 fixados iguais aos checksums oficiais (tflint_linux_amd64.zip 22be11ca…1e2e; trivy_0.77.0_Linux-64bit.tar.gz c9504e6f…d9a6). Revisão anterior: 02/12/2026 02:14Z (Trivy 0.77.0 adotado; CVE-2026-128085 corrigido nele).",
+    "finding": "Revisão de 05/12/2026 16:31Z (releases oficiais via API do GitHub), na entrega dos módulos compartilhados v0.2.0. TFLint v0.66.0 continua a release mais recente (2026-11-08, release_id 438359872); a exceção continua necessária e sem alteração. Trivy v0.77.0 continua a mais recente (2026-12-01, release_id 464635299); os advisories publicados afetam só versões anteriores. Aceite não renovado: aprovação, validade e condições inalteradas. Revisão anterior: 04/12/2026 00:21Z.",
     "late_review_effect": "WARNING (não renova o aceite). Bloqueiam: aceite expirado ou suspenso, versão fora do escopo, release oficial nova registrada, revisão com data futura e falha de integridade."
   },
   "stop_flags": {

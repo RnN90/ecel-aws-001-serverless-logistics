@@ -4,6 +4,7 @@ Módulos Git fixados por SHA são adquiridos antes, numa etapa separada (`make t
 aquisição do CI: `terraform get`). Aqui eles só são conferidos e usados: `init -get=false`, sem rede.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -16,44 +17,119 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 LAB = ROOT / "terraform/environments/lab"
 GIT_REF = re.compile(
-    r"^git::https://github\.com/RnN90/ecel-modules\.git//[^?]+\?ref=([0-9a-f]{40})$"
+    r"^git::https://github\.com/RnN90/ecel-modules\.git//([^?]+)\?ref=([0-9a-f]{40})$"
 )
+MODULE_BLOCK = re.compile(
+    r'^module "([A-Za-z0-9_-]+)" \{\n(.*?)^\}', re.MULTILINE | re.DOTALL
+)
+SOURCE = re.compile(r'^\s+source\s*=\s*"([^"]+)"', re.MULTILINE)
+
+
+def declared_modules(lab: Path = LAB) -> dict[str, str]:
+    """Chamadas `module` do root (formatado pelo `terraform fmt`) e o source declarado de cada uma."""
+    declared = {}
+    for path in sorted(lab.glob("*.tf")):
+        for name, body in MODULE_BLOCK.findall(path.read_text()):
+            source = SOURCE.search(body)
+            if source is None:
+                raise SystemExit(f"Módulo {name} sem source em {path.name}.")
+            declared[name] = source.group(1)
+    return declared
 
 
 def acquired_modules(lab: Path = LAB) -> dict[str, Path]:
-    """Módulos Git do manifest de `terraform get`, conferidos sem rede: clone no commit exato do `ref` e sem
-    alteração local. Retorna o diretório de cada módulo remoto pela key; qualquer divergência recusa."""
+    """Todos os módulos remotos do root, conferidos sem rede contra o manifest de `terraform get`.
+
+    Para cada chamada com source Git declarada no HCL: a entrada do manifest tem a mesma key e o mesmo
+    source, o diretório é `.terraform/modules/<key>/<subdiretório do source>`, o clone está no commit exato
+    do `ref` e sem alteração local. Fonte fora do catálogo ou sem SHA completo, módulo não declarado no
+    manifest ou entrada Git do manifest sem chamada no HCL recusam. Retorna o diretório consumido por key.
+    """
     manifest = lab / ".terraform/modules/modules.json"
     if not manifest.is_file():
         raise SystemExit(
             "Módulos remotos não adquiridos: execute `make terraform-modules` antes."
         )
+    declared = {
+        name: source
+        for name, source in declared_modules(lab).items()
+        if not source.startswith(("./", "../"))
+    }
+    entries = {
+        item["Key"]: item
+        for item in json.loads(manifest.read_text())["Modules"]
+        if item["Source"].startswith("git::")
+    }
+    if set(entries) - set(declared):
+        raise SystemExit(
+            "Manifest com módulos Git não declarados no root: "
+            + ", ".join(sorted(set(entries) - set(declared)))
+        )
     remote = {}
-    for item in json.loads(manifest.read_text())["Modules"]:
-        source = item["Source"]
-        if not source.startswith("git::"):
-            continue
+    packages: dict[str, list[str]] = {}
+    for key, source in sorted(declared.items()):
         match = GIT_REF.fullmatch(source)
         if not match:
             raise SystemExit(
-                "Fonte de módulo fora do catálogo ou sem SHA completo: " + source
+                f"Módulo {key}: fonte fora do catálogo ou sem SHA completo: {source}"
             )
-        clone = lab / ".terraform/modules" / item["Key"]
-        git = ["git", "-C", str(clone)]
-        head = subprocess.run(
-            [*git, "rev-parse", "HEAD"], check=False, capture_output=True, text=True
-        )
-        dirty = subprocess.run(
-            [*git, "status", "--porcelain"], check=False, capture_output=True, text=True
-        )
-        if head.returncode or head.stdout.strip() != match.group(1):
+        item = entries.get(key)
+        if item is None or item["Source"] != source:
             raise SystemExit(
-                f"Módulo {item['Key']} adquirido em commit diferente do ref fixado."
+                f"Módulo {key} ausente do manifest ou adquirido de outra fonte: execute `make terraform-modules`."
             )
-        if dirty.returncode or dirty.stdout.strip():
-            raise SystemExit(f"Módulo {item['Key']} adquirido com alterações locais.")
-        remote[item["Key"]] = lab / item["Dir"]
+        expected = f".terraform/modules/{key}/{match.group(1)}"
+        if item["Dir"] != expected or not (lab / expected).is_dir():
+            raise SystemExit(f"Módulo {key}: diretório adquirido diverge do source.")
+        packages.setdefault(
+            source.split("//")[0] + "?ref=" + match.group(2), []
+        ).append(key)
+        remote[key] = lab / expected
+    for package, keys in packages.items():
+        verify_package(lab / ".terraform/modules", package.rsplit("=", 1)[1], keys)
     return remote
+
+
+def tree(directory: Path) -> dict[str, str]:
+    return {
+        path.relative_to(directory).as_posix(): hashlib.sha256(
+            path.read_bytes()
+        ).hexdigest()
+        for path in sorted(directory.rglob("*"))
+        # O terraform get não copia entradas ocultas (.git, .github, lockfiles do catálogo) para as cópias.
+        if path.is_file()
+        and not any(part.startswith(".") for part in path.relative_to(directory).parts)
+    }
+
+
+def verify_package(modules: Path, sha: str, keys: list[str]) -> None:
+    """O `terraform get` clona cada pacote (repositório + ref) uma vez e copia o conteúdo, sem `.git`, para
+    as demais keys. Exige exatamente um clone no commit do ref e sem alteração, e cópias idênticas a ele."""
+    clones = [key for key in keys if (modules / key / ".git").exists()]
+    if len(clones) != 1:
+        raise SystemExit(
+            f"Pacote {sha}: esperado um clone Git entre {', '.join(keys)}."
+        )
+    git = ["git", "-C", str(modules / clones[0])]
+    head = subprocess.run(
+        [*git, "rev-parse", "HEAD"], check=False, capture_output=True, text=True
+    )
+    dirty = subprocess.run(
+        [*git, "status", "--porcelain", "--ignored"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if head.returncode or head.stdout.strip() != sha:
+        raise SystemExit(
+            f"Módulo {clones[0]} adquirido em commit diferente do ref fixado."
+        )
+    if dirty.returncode or dirty.stdout.strip():
+        raise SystemExit(f"Módulo {clones[0]} adquirido com alterações locais.")
+    reference = tree(modules / clones[0])
+    for key in keys:
+        if key != clones[0] and tree(modules / key) != reference:
+            raise SystemExit(f"Módulo {key} difere do clone verificado no ref fixado.")
 
 
 def main(terraform: Path, mirror: Path) -> None:
