@@ -10,7 +10,7 @@ locals {
   })
 }
 module "queue" {
-  source                   = "../../modules/work-queue"
+  source                   = "git::https://github.com/RnN90/ecel-modules.git//modules/aws/work-queue?ref=7ad87b612f9339cb8982bfd55ee4365d6b957fce"
   name                     = "${local.prefix}-work"
   consumer_timeout_seconds = local.timeout
   tags                     = local.tags

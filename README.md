@@ -59,11 +59,12 @@ Com a toolchain ECEL fixada em `local/quality`, use os alvos abaixo. Para reutil
 
 ```sh
 make verify-toolchain repository-check quality-python
+make terraform-modules   # única etapa com rede: módulos Git fixados por SHA
 make terraform-offline PROVIDER_MIRROR="$MIRROR_AWS_LOCAL"
 make quality-iac RS001_RECORD="$REGISTRO_LOCAL_APROVADO" QUALITY_EVIDENCE="$DIRETORIO_NOVO"
 ```
 
-O mirror offline deve conter o pacote linux_amd64 de hashicorp/aws 6.73.0 correspondente ao lock. O último comando valida a policy, documentação, segurança e lint no root e no módulo. Verifique os resultados brutos de cada gate, inclusive os bloqueados. O lock da aplicação não contém distribuições externas. O gate de advisories registra a ausência de cobertura do SDK gerenciado. O SDK boto3 é fornecido pelo runtime Lambda gerenciado; nos testes as chamadas passam por doubles. O pacote reprodutível em `local/handlers.zip` contém apenas código. O root aponta para a key remota do LAB, mas o executor local inicia com backend desativado, ambiente sem credenciais e dados temporários.
+O módulo `queue` vem do catálogo [ecel-modules](https://github.com/RnN90/ecel-modules) (`modules/aws/work-queue`, v0.1.0), fixado pelo SHA completo do commit do release. `make terraform-modules` o adquire com `terraform get`; as etapas seguintes conferem o commit do clone e não acessam a rede. O mirror offline deve conter o pacote linux_amd64 de hashicorp/aws 6.73.0 correspondente ao lock. O último comando valida a policy, documentação, segurança e lint no root e no módulo adquirido. Verifique os resultados brutos de cada gate, inclusive os bloqueados. O lock da aplicação não contém distribuições externas. O gate de advisories registra a ausência de cobertura do SDK gerenciado. O SDK boto3 é fornecido pelo runtime Lambda gerenciado; nos testes as chamadas passam por doubles. O pacote reprodutível em `local/handlers.zip` contém apenas código. O root aponta para a key remota do LAB, mas o executor local inicia com backend desativado, ambiente sem credenciais e dados temporários.
 
 ## CI/CD
 

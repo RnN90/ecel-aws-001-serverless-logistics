@@ -31,7 +31,7 @@ O provider mock não verifica limites nem permissões da conta. A pipeline aplic
 
 | Name | Source | Version |
 | ---- | ------ | ------- |
-| <a name="module_queue"></a> [queue](#module\_queue) | ../../modules/work-queue | n/a |
+| <a name="module_queue"></a> [queue](#module\_queue) | git::https://github.com/RnN90/ecel-modules.git//modules/aws/work-queue | 7ad87b612f9339cb8982bfd55ee4365d6b957fce |
 
 ## Resources
 

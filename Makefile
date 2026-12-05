@@ -22,6 +22,12 @@ quality-python:
 package:
 	python3 -B scripts/package.py
 
+# Aquisição (única etapa com rede): módulos Git fixados por SHA em terraform/environments/lab/.terraform/modules.
+# Os demais alvos só conferem e usam o que foi adquirido.
+.PHONY: terraform-modules
+terraform-modules:
+	env -u TF_DATA_DIR CHECKPOINT_DISABLE=1 "$(BIN)/terraform" -chdir=terraform/environments/lab get -no-color
+
 terraform-offline: package
 	python3 -B scripts/terraform_offline.py "$(BIN)/terraform" "$(PROVIDER_MIRROR)"
 
