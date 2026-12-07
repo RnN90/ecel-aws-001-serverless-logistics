@@ -45,9 +45,25 @@ O provider mock não verifica limites nem permissões da conta. A pipeline aplic
 | [aws_apigatewayv2_integration.query](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/apigatewayv2_integration) | resource |
 | [aws_apigatewayv2_route.collection](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/apigatewayv2_route) | resource |
 | [aws_apigatewayv2_route.query](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/apigatewayv2_route) | resource |
+| [aws_cloudfront_distribution.web](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/cloudfront_distribution) | resource |
+| [aws_cloudfront_origin_access_control.web](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/cloudfront_origin_access_control) | resource |
+| [aws_cloudfront_response_headers_policy.web](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/cloudfront_response_headers_policy) | resource |
+| [aws_cognito_identity_pool.web](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/cognito_identity_pool) | resource |
+| [aws_cognito_identity_pool_roles_attachment.web](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/cognito_identity_pool_roles_attachment) | resource |
+| [aws_cognito_user_pool.web](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/cognito_user_pool) | resource |
+| [aws_cognito_user_pool_client.web](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/cognito_user_pool_client) | resource |
+| [aws_cognito_user_pool_domain.web](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/cognito_user_pool_domain) | resource |
+| [aws_iam_role.web_user](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/iam_role) | resource |
+| [aws_iam_role_policy.web_user](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/iam_role_policy) | resource |
 | [aws_lambda_event_source_mapping.work](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/lambda_event_source_mapping) | resource |
 | [aws_lambda_permission.list](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/lambda_permission) | resource |
 | [aws_lambda_permission.query](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/lambda_permission) | resource |
+| [aws_s3_bucket.web](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/s3_bucket) | resource |
+| [aws_s3_bucket_policy.web](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/s3_bucket_policy) | resource |
+| [aws_s3_bucket_public_access_block.web](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/s3_bucket_public_access_block) | resource |
+| [aws_s3_object.config](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/s3_object) | resource |
+| [aws_s3_object.index](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/s3_object) | resource |
+| [aws_s3_object.web](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/s3_object) | resource |
 
 ## Inputs
 
@@ -57,6 +73,7 @@ O provider mock não verifica limites nem permissões da conta. A pipeline aplic
 | <a name="input_boundary_arn"></a> [boundary\_arn](#input\_boundary\_arn) | Boundary de workload existente aprovada pela plataforma, em /ecel/. | `string` | n/a | yes |
 | <a name="input_owner"></a> [owner](#input\_owner) | Responsável pelo LAB e pela solicitação de cleanup. | `string` | n/a | yes |
 | <a name="input_package_path"></a> [package\_path](#input\_package\_path) | ZIP local reprodutível dos handlers. | `string` | n/a | yes |
+| <a name="input_web_path"></a> [web\_path](#input\_web\_path) | Diretório do build do frontend (web/dist), gerado sem credenciais cloud. | `string` | n/a | yes |
 
 ## Outputs
 
@@ -64,4 +81,6 @@ O provider mock não verifica limites nem permissões da conta. A pipeline aplic
 | ---- | ----------- |
 | <a name="output_endpoint"></a> [endpoint](#output\_endpoint) | URL da rota POST protegida por IAM. |
 | <a name="output_query_endpoint"></a> [query\_endpoint](#output\_query\_endpoint) | URL da listagem e base das consultas GET protegidas por IAM. |
+| <a name="output_web_config"></a> [web\_config](#output\_web\_config) | config.json público do frontend, conferido no Acceptance. |
+| <a name="output_web_url"></a> [web\_url](#output\_web\_url) | URL do frontend do LAB. |
 <!-- END_TF_DOCS -->
