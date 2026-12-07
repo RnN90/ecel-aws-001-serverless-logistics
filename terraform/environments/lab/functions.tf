@@ -8,6 +8,8 @@ locals {
   }
   # A consulta precisa de margem sobre os timeouts e o retry do SDK para devolver o 503 do contrato.
   timeouts = { query = 10 }
+  # A CPU da Lambda é proporcional à memória, e a carga do SDK no cold start é limitada por CPU.
+  memory = { ingest = 256, consume = 256, query = 128 }
   permissions = {
     ingest = [{ actions = ["events:PutEvents"], resource = module.events.bus_arn }]
     consume = [
@@ -27,6 +29,7 @@ module "function" {
   handler                        = "handlers.${each.key}"
   package_path                   = var.package_path
   timeout_seconds                = lookup(local.timeouts, each.key, local.timeout)
+  memory_size                    = local.memory[each.key]
   reserved_concurrent_executions = 2
   environment_variables          = each.value
   policy_statements              = local.permissions[each.key]

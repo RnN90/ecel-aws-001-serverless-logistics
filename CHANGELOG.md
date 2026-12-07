@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Cold start da ingestão e da consumidora (AWS001-COLD-START)
+
+- **Correção.** `ingest` e `consume` passam de 128 MB e 5 s para 256 MB e 15 s. A visibilidade da fila, derivada pelo módulo, passa de 60 s para 90 s.
+- **Ingestão.** PutEvents com no máximo duas tentativas e timeouts curtos, para o 503 do contrato sair antes do timeout da função. Antes valiam os padrões do SDK: até cinco tentativas e 60 s por leitura.
+- **Preservado.** `query`, concorrência, batch, DLQs, idempotência, permissões, 34 recursos e ecel-modules v0.2.0.
+
 ### Consulta de remessas (Phase 02.2.2)
 
 - **Funcionalidade.** `GET /shipments/{shipment_id}` devolve a projeção persistida, com autenticação IAM. O contrato e os casos de teste estão em `contracts/query-v1`, idênticos aos do AZURE-001.

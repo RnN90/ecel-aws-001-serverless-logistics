@@ -105,8 +105,25 @@ def test_missing_path_parameter_is_invalid(request_, monkeypatch):
     assert handlers.query(request_, None)["statusCode"] == 400
 
 
-def test_sdk_budget_fits_the_function_timeout(monkeypatch):
-    """Pior caso do SDK (tentativas, timeouts e 1 s de backoff) deixa ao menos 4 s para o cold start e o 503."""
+@pytest.mark.parametrize(
+    ("factory", "service", "file", "setting", "timeout", "margin"),
+    [
+        (
+            handlers.query_database,
+            "dynamodb",
+            "functions.tf",
+            "timeouts = { query = 10 }",
+            10,
+            4,
+        ),
+        # 7 s: acima do maior cold start medido a 128 MB (6,1 s, com a primeira chamada), em 07/12/2026.
+        (handlers.event_publisher, "events", "main.tf", "timeout = 15", 15, 7),
+    ],
+)
+def test_sdk_budget_fits_the_function_timeout(
+    factory, service, file, setting, timeout, margin, monkeypatch
+):
+    """O pior caso do SDK (tentativas, timeouts e backoff) deixa margem para o cold start e o 503."""
     seen = {}
     boto3, botocore, config = (
         ModuleType(name) for name in ("boto3", "botocore", "botocore.config")
@@ -115,14 +132,12 @@ def test_sdk_budget_fits_the_function_timeout(monkeypatch):
     boto3.client = lambda service, config: seen.update(config, service=service)
     for module in (boto3, botocore, config):
         monkeypatch.setitem(sys.modules, module.__name__, module)
-    handlers.query_database.cache_clear()
-    handlers.query_database()
-    handlers.query_database.cache_clear()
-    assert seen["service"] == "dynamodb"
+    factory.cache_clear()
+    factory()
+    factory.cache_clear()
+    assert seen["service"] == service
     attempts = seen["retries"]["total_max_attempts"]
     worst = attempts * (seen["connect_timeout"] + seen["read_timeout"]) + attempts - 1
-    functions = (
-        Path(__file__).parents[1] / "terraform/environments/lab/functions.tf"
-    ).read_text()
-    assert "timeouts = { query = 10 }" in functions
-    assert worst + 4 <= 10
+    lab = Path(__file__).parents[1] / "terraform/environments/lab"
+    assert setting in (lab / file).read_text()
+    assert worst + margin <= timeout

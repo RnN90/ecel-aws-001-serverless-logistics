@@ -52,6 +52,10 @@ run "local_contract" {
     condition     = module.queue.dlq_name != module.events.dead_letter_queue_name && module.events.maximum_retry_attempts == 5
     error_message = "DLQs distintas e retry limitado."
   }
+  assert {
+    condition     = local.timeout == 15 && local.timeouts == { query = 10 } && local.memory == { ingest = 256, consume = 256, query = 128 }
+    error_message = "Ingestão e consumidora precisam de margem para o cold start."
+  }
 }
 run "query_route" {
   command = plan
