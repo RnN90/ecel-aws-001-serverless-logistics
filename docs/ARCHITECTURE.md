@@ -46,7 +46,7 @@ Com 128 MB e 5 s, o primeiro cold start das duas funções estourou o timeout na
 - na tabela, o handler lê apenas a chave `projection`, com `ConsistentRead`, e devolve só os campos do contrato. O IAM não separa projeção e recibos da mesma partição, então essa restrição é do código e dos testes;
 - a concorrência reservada é 2, e o total do LAB passa de 4 para 6.
 
-Integração, rota e permissão de invocação ficam no root, porque o módulo `http-api-lambda` v0.2.0 declara uma rota. 
+Integração, rota e permissão de invocação ficam no root, porque o módulo `http-api-lambda` v0.2.0 declara uma rota.
 ### Histórico e listagem
 
 As duas operações usam a mesma HTTP API e a mesma função de consulta. O [contrato de coleções](../contracts/collections-v1/README.md) é byte a byte o do AZURE-001.
