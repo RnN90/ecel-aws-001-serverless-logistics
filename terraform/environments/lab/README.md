@@ -31,7 +31,7 @@ O provider mock não verifica limites nem permissões da conta. A pipeline aplic
 
 | Name | Source | Version |
 | ---- | ------ | ------- |
-| <a name="module_api"></a> [api](#module\_api) | git::https://github.com/RnN90/ecel-modules.git//modules/aws/http-api-lambda | 0b0aebb9c283b6ab96e11555a110efe64e91b83f |
+| <a name="module_api"></a> [api](#module\_api) | git::https://github.com/RnN90/ecel-modules.git//modules/aws/http-api-lambda | 4b0f76fe04b553159ad07ea8b9641024464ac761 |
 | <a name="module_dlq_alarm"></a> [dlq\_alarm](#module\_dlq\_alarm) | git::https://github.com/RnN90/ecel-modules.git//modules/aws/dlq-alarm | 0b0aebb9c283b6ab96e11555a110efe64e91b83f |
 | <a name="module_events"></a> [events](#module\_events) | git::https://github.com/RnN90/ecel-modules.git//modules/aws/eventbridge-sqs-route | 0b0aebb9c283b6ab96e11555a110efe64e91b83f |
 | <a name="module_function"></a> [function](#module\_function) | git::https://github.com/RnN90/ecel-modules.git//modules/aws/lambda-function | 0b0aebb9c283b6ab96e11555a110efe64e91b83f |

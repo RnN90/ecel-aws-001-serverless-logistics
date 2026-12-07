@@ -1,5 +1,5 @@
 module "api" {
-  source                  = "git::https://github.com/RnN90/ecel-modules.git//modules/aws/http-api-lambda?ref=0b0aebb9c283b6ab96e11555a110efe64e91b83f"
+  source                  = "git::https://github.com/RnN90/ecel-modules.git//modules/aws/http-api-lambda?ref=4b0f76fe04b553159ad07ea8b9641024464ac761"
   name                    = "${local.prefix}-api"
   access_log_group_name   = "/aws/apigateway/${local.prefix}"
   stage_name              = "lab"
