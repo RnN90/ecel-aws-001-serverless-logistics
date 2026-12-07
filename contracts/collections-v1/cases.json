@@ -1,0 +1,3325 @@
+[
+  {
+    "name": "history_created",
+    "operation": "history",
+    "shipment_id": "shipment-001",
+    "deliver": [
+      "example.json"
+    ],
+    "database": true,
+    "expect": {
+      "http": 200,
+      "body": {
+        "schema_version": 1,
+        "shipment_id": "shipment-001",
+        "events": [
+          {
+            "event_id": "evt-001",
+            "sequence": 1,
+            "status": "CREATED",
+            "occurred_at": "2026-11-30T12:00:00Z"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "history_complete",
+    "operation": "history",
+    "shipment_id": "shipment-001",
+    "deliver": [
+      "example.json",
+      "in-transit.json",
+      "delivered.json"
+    ],
+    "database": true,
+    "expect": {
+      "http": 200,
+      "body": {
+        "schema_version": 1,
+        "shipment_id": "shipment-001",
+        "events": [
+          {
+            "event_id": "evt-001",
+            "sequence": 1,
+            "status": "CREATED",
+            "occurred_at": "2026-11-30T12:00:00Z"
+          },
+          {
+            "event_id": "evt-002",
+            "sequence": 2,
+            "status": "IN_TRANSIT",
+            "occurred_at": "2026-11-30T12:01:00Z"
+          },
+          {
+            "event_id": "evt-003",
+            "sequence": 3,
+            "status": "DELIVERED",
+            "occurred_at": "2026-11-30T12:02:00Z"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "history_replay_adds_nothing",
+    "operation": "history",
+    "shipment_id": "shipment-001",
+    "deliver": [
+      "example.json",
+      "example.json",
+      "in-transit.json",
+      "example.json",
+      "in-transit.json"
+    ],
+    "database": true,
+    "expect": {
+      "http": 200,
+      "body": {
+        "schema_version": 1,
+        "shipment_id": "shipment-001",
+        "events": [
+          {
+            "event_id": "evt-001",
+            "sequence": 1,
+            "status": "CREATED",
+            "occurred_at": "2026-11-30T12:00:00Z"
+          },
+          {
+            "event_id": "evt-002",
+            "sequence": 2,
+            "status": "IN_TRANSIT",
+            "occurred_at": "2026-11-30T12:01:00Z"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "history_event_id_conflict_adds_nothing",
+    "operation": "history",
+    "shipment_id": "shipment-001",
+    "deliver": [
+      "example.json",
+      {
+        "event": "example.json",
+        "with": {
+          "correlation_id": "changed"
+        }
+      },
+      {
+        "event": "in-transit.json",
+        "with": {
+          "event_id": "evt-001"
+        }
+      }
+    ],
+    "database": true,
+    "expect": {
+      "http": 200,
+      "body": {
+        "schema_version": 1,
+        "shipment_id": "shipment-001",
+        "events": [
+          {
+            "event_id": "evt-001",
+            "sequence": 1,
+            "status": "CREATED",
+            "occurred_at": "2026-11-30T12:00:00Z"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "history_occupied_sequence_adds_nothing",
+    "operation": "history",
+    "shipment_id": "shipment-001",
+    "deliver": [
+      "example.json",
+      {
+        "event": "example.json",
+        "with": {
+          "event_id": "evt-other"
+        }
+      },
+      "in-transit.json",
+      {
+        "event": "in-transit.json",
+        "with": {
+          "event_id": "evt-late"
+        }
+      }
+    ],
+    "database": true,
+    "expect": {
+      "http": 200,
+      "body": {
+        "schema_version": 1,
+        "shipment_id": "shipment-001",
+        "events": [
+          {
+            "event_id": "evt-001",
+            "sequence": 1,
+            "status": "CREATED",
+            "occurred_at": "2026-11-30T12:00:00Z"
+          },
+          {
+            "event_id": "evt-002",
+            "sequence": 2,
+            "status": "IN_TRANSIT",
+            "occurred_at": "2026-11-30T12:01:00Z"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "history_out_of_order_waits_for_retry",
+    "operation": "history",
+    "shipment_id": "shipment-001",
+    "deliver": [
+      "delivered.json",
+      "in-transit.json",
+      "example.json"
+    ],
+    "database": true,
+    "expect": {
+      "http": 200,
+      "body": {
+        "schema_version": 1,
+        "shipment_id": "shipment-001",
+        "events": [
+          {
+            "event_id": "evt-001",
+            "sequence": 1,
+            "status": "CREATED",
+            "occurred_at": "2026-11-30T12:00:00Z"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "history_out_of_order_after_retry",
+    "operation": "history",
+    "shipment_id": "shipment-001",
+    "deliver": [
+      "delivered.json",
+      "in-transit.json",
+      "example.json",
+      "delivered.json",
+      "in-transit.json",
+      "delivered.json"
+    ],
+    "database": true,
+    "expect": {
+      "http": 200,
+      "body": {
+        "schema_version": 1,
+        "shipment_id": "shipment-001",
+        "events": [
+          {
+            "event_id": "evt-001",
+            "sequence": 1,
+            "status": "CREATED",
+            "occurred_at": "2026-11-30T12:00:00Z"
+          },
+          {
+            "event_id": "evt-002",
+            "sequence": 2,
+            "status": "IN_TRANSIT",
+            "occurred_at": "2026-11-30T12:01:00Z"
+          },
+          {
+            "event_id": "evt-003",
+            "sequence": 3,
+            "status": "DELIVERED",
+            "occurred_at": "2026-11-30T12:02:00Z"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "history_sequence_prevails_over_clock",
+    "operation": "history",
+    "shipment_id": "shipment-001",
+    "deliver": [
+      "example.json",
+      {
+        "event": "in-transit.json",
+        "with": {
+          "occurred_at": "2020-01-01T00:00:00Z"
+        }
+      }
+    ],
+    "database": true,
+    "expect": {
+      "http": 200,
+      "body": {
+        "schema_version": 1,
+        "shipment_id": "shipment-001",
+        "events": [
+          {
+            "event_id": "evt-001",
+            "sequence": 1,
+            "status": "CREATED",
+            "occurred_at": "2026-11-30T12:00:00Z"
+          },
+          {
+            "event_id": "evt-002",
+            "sequence": 2,
+            "status": "IN_TRANSIT",
+            "occurred_at": "2020-01-01T00:00:00Z"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "history_ignores_other_shipments",
+    "operation": "history",
+    "shipment_id": "shipment-001",
+    "deliver": [
+      "example.json",
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "shipment-002",
+          "occurred_at": "2020-01-01T00:00:00Z"
+        }
+      }
+    ],
+    "database": true,
+    "expect": {
+      "http": 200,
+      "body": {
+        "schema_version": 1,
+        "shipment_id": "shipment-001",
+        "events": [
+          {
+            "event_id": "evt-001",
+            "sequence": 1,
+            "status": "CREATED",
+            "occurred_at": "2026-11-30T12:00:00Z"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "history_unknown_shipment",
+    "operation": "history",
+    "shipment_id": "shipment-999",
+    "deliver": [
+      "example.json"
+    ],
+    "database": true,
+    "expect": {
+      "http": 404,
+      "body": {
+        "error": "shipment_not_found"
+      }
+    }
+  },
+  {
+    "name": "history_invalid_leading_hyphen",
+    "operation": "history",
+    "shipment_id": "-shipment",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_shipment_id"
+      }
+    }
+  },
+  {
+    "name": "history_invalid_receipt_key",
+    "operation": "history",
+    "shipment_id": "event#evt-001",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_shipment_id"
+      }
+    }
+  },
+  {
+    "name": "history_invalid_too_long",
+    "operation": "history",
+    "shipment_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_shipment_id"
+      }
+    }
+  },
+  {
+    "name": "history_invalid_empty",
+    "operation": "history",
+    "shipment_id": "",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_shipment_id"
+      }
+    }
+  },
+  {
+    "name": "history_unknown_parameter",
+    "operation": "history",
+    "shipment_id": "shipment-001",
+    "query": "limit=1",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_parameter"
+      }
+    }
+  },
+  {
+    "name": "history_unknown_blank_parameter",
+    "operation": "history",
+    "shipment_id": "shipment-001",
+    "query": "x",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_parameter"
+      }
+    }
+  },
+  {
+    "name": "history_database_timeout",
+    "operation": "history",
+    "shipment_id": "shipment-001",
+    "deliver": [
+      "example.json"
+    ],
+    "failure": "timeout",
+    "database": true,
+    "expect": {
+      "http": 503,
+      "body": {
+        "error": "unavailable"
+      }
+    }
+  },
+  {
+    "name": "list_database_timeout",
+    "operation": "list",
+    "deliver": [
+      "example.json"
+    ],
+    "failure": "timeout",
+    "database": true,
+    "expect": {
+      "http": 503,
+      "body": {
+        "error": "unavailable"
+      }
+    }
+  },
+  {
+    "name": "history_database_throttled",
+    "operation": "history",
+    "shipment_id": "shipment-001",
+    "deliver": [
+      "example.json"
+    ],
+    "failure": "throttled",
+    "database": true,
+    "expect": {
+      "http": 503,
+      "body": {
+        "error": "unavailable"
+      }
+    }
+  },
+  {
+    "name": "list_database_throttled",
+    "operation": "list",
+    "deliver": [
+      "example.json"
+    ],
+    "failure": "throttled",
+    "database": true,
+    "expect": {
+      "http": 503,
+      "body": {
+        "error": "unavailable"
+      }
+    }
+  },
+  {
+    "name": "history_database_access_denied",
+    "operation": "history",
+    "shipment_id": "shipment-001",
+    "deliver": [
+      "example.json"
+    ],
+    "failure": "access_denied",
+    "database": true,
+    "expect": {
+      "http": 503,
+      "body": {
+        "error": "unavailable"
+      }
+    }
+  },
+  {
+    "name": "list_database_access_denied",
+    "operation": "list",
+    "deliver": [
+      "example.json"
+    ],
+    "failure": "access_denied",
+    "database": true,
+    "expect": {
+      "http": 503,
+      "body": {
+        "error": "unavailable"
+      }
+    }
+  },
+  {
+    "name": "history_invalid_events_missing",
+    "operation": "history",
+    "shipment_id": "shipment-001",
+    "stored": {
+      "sequence": 1,
+      "status": "CREATED"
+    },
+    "database": true,
+    "expect": {
+      "http": 503,
+      "body": {
+        "error": "unavailable"
+      }
+    }
+  },
+  {
+    "name": "history_invalid_events_empty",
+    "operation": "history",
+    "shipment_id": "shipment-001",
+    "stored": {
+      "sequence": 1,
+      "status": "CREATED",
+      "events": []
+    },
+    "database": true,
+    "expect": {
+      "http": 503,
+      "body": {
+        "error": "unavailable"
+      }
+    }
+  },
+  {
+    "name": "history_invalid_events_longer_than_sequence",
+    "operation": "history",
+    "shipment_id": "shipment-001",
+    "stored": {
+      "sequence": 1,
+      "status": "CREATED",
+      "events": [
+        {
+          "event_id": "evt-001",
+          "sequence": 1,
+          "status": "CREATED",
+          "occurred_at": "2026-11-30T12:00:00Z"
+        },
+        {
+          "event_id": "evt-002",
+          "sequence": 2,
+          "status": "IN_TRANSIT",
+          "occurred_at": "2026-11-30T12:01:00Z"
+        }
+      ]
+    },
+    "database": true,
+    "expect": {
+      "http": 503,
+      "body": {
+        "error": "unavailable"
+      }
+    }
+  },
+  {
+    "name": "history_invalid_events_wrong_order",
+    "operation": "history",
+    "shipment_id": "shipment-001",
+    "stored": {
+      "sequence": 2,
+      "status": "IN_TRANSIT",
+      "events": [
+        {
+          "event_id": "evt-002",
+          "sequence": 2,
+          "status": "IN_TRANSIT",
+          "occurred_at": "2026-11-30T12:01:00Z"
+        },
+        {
+          "event_id": "evt-001",
+          "sequence": 1,
+          "status": "CREATED",
+          "occurred_at": "2026-11-30T12:00:00Z"
+        }
+      ]
+    },
+    "database": true,
+    "expect": {
+      "http": 503,
+      "body": {
+        "error": "unavailable"
+      }
+    }
+  },
+  {
+    "name": "history_invalid_events_wrong_status",
+    "operation": "history",
+    "shipment_id": "shipment-001",
+    "stored": {
+      "sequence": 1,
+      "status": "CREATED",
+      "events": [
+        {
+          "event_id": "evt-001",
+          "sequence": 1,
+          "status": "DELIVERED",
+          "occurred_at": "2026-11-30T12:00:00Z"
+        }
+      ]
+    },
+    "database": true,
+    "expect": {
+      "http": 503,
+      "body": {
+        "error": "unavailable"
+      }
+    }
+  },
+  {
+    "name": "history_invalid_events_bad_timestamp",
+    "operation": "history",
+    "shipment_id": "shipment-001",
+    "stored": {
+      "sequence": 1,
+      "status": "CREATED",
+      "events": [
+        {
+          "event_id": "evt-001",
+          "sequence": 1,
+          "status": "CREATED",
+          "occurred_at": "ontem"
+        }
+      ]
+    },
+    "database": true,
+    "expect": {
+      "http": 503,
+      "body": {
+        "error": "unavailable"
+      }
+    }
+  },
+  {
+    "name": "list_empty",
+    "operation": "list",
+    "query": "",
+    "database": true,
+    "expect": {
+      "http": 200,
+      "body": {
+        "schema_version": 1,
+        "shipments": [],
+        "next_token": null
+      }
+    }
+  },
+  {
+    "name": "list_states_without_duplicates",
+    "operation": "list",
+    "query": "",
+    "deliver": [
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "c"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "b"
+        }
+      },
+      {
+        "event": "in-transit.json",
+        "with": {
+          "shipment_id": "b"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "a"
+        }
+      },
+      {
+        "event": "in-transit.json",
+        "with": {
+          "shipment_id": "a"
+        }
+      },
+      {
+        "event": "delivered.json",
+        "with": {
+          "shipment_id": "a"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "a"
+        }
+      }
+    ],
+    "database": true,
+    "expect": {
+      "http": 200,
+      "body": {
+        "schema_version": 1,
+        "shipments": [
+          {
+            "shipment_id": "a",
+            "status": "DELIVERED",
+            "sequence": 3
+          },
+          {
+            "shipment_id": "b",
+            "status": "IN_TRANSIT",
+            "sequence": 2
+          },
+          {
+            "shipment_id": "c",
+            "status": "CREATED",
+            "sequence": 1
+          }
+        ],
+        "next_token": null
+      }
+    }
+  },
+  {
+    "name": "list_unprocessed_is_absent",
+    "operation": "list",
+    "query": "",
+    "deliver": [
+      "in-transit.json"
+    ],
+    "database": true,
+    "expect": {
+      "http": 200,
+      "body": {
+        "schema_version": 1,
+        "shipments": [],
+        "next_token": null
+      }
+    }
+  },
+  {
+    "name": "list_first_page",
+    "operation": "list",
+    "query": "limit=2",
+    "deliver": [
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s3"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s1"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s5"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s2"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s4"
+        }
+      }
+    ],
+    "database": true,
+    "expect": {
+      "http": 200,
+      "body": {
+        "schema_version": 1,
+        "shipments": [
+          {
+            "shipment_id": "s1",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s2",
+            "status": "CREATED",
+            "sequence": 1
+          }
+        ],
+        "next_token": "bGlzdDoxOnMy"
+      }
+    }
+  },
+  {
+    "name": "list_middle_page",
+    "operation": "list",
+    "query": "limit=2&next_token=bGlzdDoxOnMy",
+    "deliver": [
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s3"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s1"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s5"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s2"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s4"
+        }
+      }
+    ],
+    "database": true,
+    "expect": {
+      "http": 200,
+      "body": {
+        "schema_version": 1,
+        "shipments": [
+          {
+            "shipment_id": "s3",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s4",
+            "status": "CREATED",
+            "sequence": 1
+          }
+        ],
+        "next_token": "bGlzdDoxOnM0"
+      }
+    }
+  },
+  {
+    "name": "list_last_page",
+    "operation": "list",
+    "query": "limit=2&next_token=bGlzdDoxOnM0",
+    "deliver": [
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s3"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s1"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s5"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s2"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s4"
+        }
+      }
+    ],
+    "database": true,
+    "expect": {
+      "http": 200,
+      "body": {
+        "schema_version": 1,
+        "shipments": [
+          {
+            "shipment_id": "s5",
+            "status": "CREATED",
+            "sequence": 1
+          }
+        ],
+        "next_token": null
+      }
+    }
+  },
+  {
+    "name": "list_exact_last_page",
+    "operation": "list",
+    "query": "limit=2&next_token=bGlzdDoxOnMz",
+    "deliver": [
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s3"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s1"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s5"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s2"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s4"
+        }
+      }
+    ],
+    "database": true,
+    "expect": {
+      "http": 200,
+      "body": {
+        "schema_version": 1,
+        "shipments": [
+          {
+            "shipment_id": "s4",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s5",
+            "status": "CREATED",
+            "sequence": 1
+          }
+        ],
+        "next_token": null
+      }
+    }
+  },
+  {
+    "name": "list_after_the_end",
+    "operation": "list",
+    "query": "next_token=bGlzdDoxOnM1",
+    "deliver": [
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s3"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s1"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s5"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s2"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s4"
+        }
+      }
+    ],
+    "database": true,
+    "expect": {
+      "http": 200,
+      "body": {
+        "schema_version": 1,
+        "shipments": [],
+        "next_token": null
+      }
+    }
+  },
+  {
+    "name": "list_cursor_of_unknown_shipment",
+    "operation": "list",
+    "query": "next_token=bGlzdDoxOnMyeA",
+    "deliver": [
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s3"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s1"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s5"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s2"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s4"
+        }
+      }
+    ],
+    "database": true,
+    "expect": {
+      "http": 200,
+      "body": {
+        "schema_version": 1,
+        "shipments": [
+          {
+            "shipment_id": "s3",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s4",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s5",
+            "status": "CREATED",
+            "sequence": 1
+          }
+        ],
+        "next_token": null
+      }
+    }
+  },
+  {
+    "name": "list_percent_encoded",
+    "operation": "list",
+    "query": "%6Cimit=%31",
+    "deliver": [
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s3"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s1"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s5"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s2"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s4"
+        }
+      }
+    ],
+    "database": true,
+    "expect": {
+      "http": 200,
+      "body": {
+        "schema_version": 1,
+        "shipments": [
+          {
+            "shipment_id": "s1",
+            "status": "CREATED",
+            "sequence": 1
+          }
+        ],
+        "next_token": "bGlzdDoxOnMx"
+      }
+    }
+  },
+  {
+    "name": "list_default_limit",
+    "operation": "list",
+    "query": "",
+    "deliver": [
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s000"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s001"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s002"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s003"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s004"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s005"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s006"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s007"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s008"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s009"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s010"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s011"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s012"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s013"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s014"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s015"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s016"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s017"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s018"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s019"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s020"
+        }
+      }
+    ],
+    "database": true,
+    "expect": {
+      "http": 200,
+      "body": {
+        "schema_version": 1,
+        "shipments": [
+          {
+            "shipment_id": "s000",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s001",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s002",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s003",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s004",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s005",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s006",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s007",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s008",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s009",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s010",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s011",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s012",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s013",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s014",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s015",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s016",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s017",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s018",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s019",
+            "status": "CREATED",
+            "sequence": 1
+          }
+        ],
+        "next_token": "bGlzdDoxOnMwMTk"
+      }
+    }
+  },
+  {
+    "name": "list_maximum_limit",
+    "operation": "list",
+    "query": "limit=100",
+    "deliver": [
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s000"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s001"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s002"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s003"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s004"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s005"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s006"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s007"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s008"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s009"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s010"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s011"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s012"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s013"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s014"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s015"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s016"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s017"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s018"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s019"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s020"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s021"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s022"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s023"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s024"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s025"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s026"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s027"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s028"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s029"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s030"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s031"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s032"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s033"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s034"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s035"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s036"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s037"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s038"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s039"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s040"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s041"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s042"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s043"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s044"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s045"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s046"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s047"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s048"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s049"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s050"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s051"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s052"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s053"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s054"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s055"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s056"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s057"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s058"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s059"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s060"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s061"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s062"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s063"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s064"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s065"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s066"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s067"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s068"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s069"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s070"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s071"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s072"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s073"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s074"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s075"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s076"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s077"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s078"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s079"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s080"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s081"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s082"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s083"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s084"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s085"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s086"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s087"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s088"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s089"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s090"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s091"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s092"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s093"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s094"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s095"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s096"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s097"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s098"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s099"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "s100"
+        }
+      }
+    ],
+    "database": true,
+    "expect": {
+      "http": 200,
+      "body": {
+        "schema_version": 1,
+        "shipments": [
+          {
+            "shipment_id": "s000",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s001",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s002",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s003",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s004",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s005",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s006",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s007",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s008",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s009",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s010",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s011",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s012",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s013",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s014",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s015",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s016",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s017",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s018",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s019",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s020",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s021",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s022",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s023",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s024",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s025",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s026",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s027",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s028",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s029",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s030",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s031",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s032",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s033",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s034",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s035",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s036",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s037",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s038",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s039",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s040",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s041",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s042",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s043",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s044",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s045",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s046",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s047",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s048",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s049",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s050",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s051",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s052",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s053",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s054",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s055",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s056",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s057",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s058",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s059",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s060",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s061",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s062",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s063",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s064",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s065",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s066",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s067",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s068",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s069",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s070",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s071",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s072",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s073",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s074",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s075",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s076",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s077",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s078",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s079",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s080",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s081",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s082",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s083",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s084",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s085",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s086",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s087",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s088",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s089",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s090",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s091",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s092",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s093",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s094",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s095",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s096",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s097",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s098",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "s099",
+            "status": "CREATED",
+            "sequence": 1
+          }
+        ],
+        "next_token": "bGlzdDoxOnMwOTk"
+      }
+    }
+  },
+  {
+    "name": "list_ascii_order",
+    "operation": "list",
+    "query": "",
+    "deliver": [
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "aa"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "aB"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "a-1"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "Z"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "Aa"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "AA"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "A-a"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "A"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "00"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "0"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "9"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "A-"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "A0"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "A_"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "B"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "a"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "a0"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "a_1"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "z"
+        }
+      }
+    ],
+    "database": true,
+    "expect": {
+      "http": 200,
+      "body": {
+        "schema_version": 1,
+        "shipments": [
+          {
+            "shipment_id": "0",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "00",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "9",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "A",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "A-",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "A-a",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "A0",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "AA",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "A_",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "Aa",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "B",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "Z",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "a",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "a-1",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "a0",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "aB",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "a_1",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "aa",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "z",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+            "status": "CREATED",
+            "sequence": 1
+          }
+        ],
+        "next_token": null
+      }
+    }
+  },
+  {
+    "name": "list_ascii_cursor",
+    "operation": "list",
+    "query": "limit=3&next_token=bGlzdDoxOkFf",
+    "deliver": [
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "aa"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "aB"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "a-1"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "Z"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "Aa"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "AA"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "A-a"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "A"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "00"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "0"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "9"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "A-"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "A0"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "A_"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "B"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "a"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "a0"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "a_1"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "z"
+        }
+      }
+    ],
+    "database": true,
+    "expect": {
+      "http": 200,
+      "body": {
+        "schema_version": 1,
+        "shipments": [
+          {
+            "shipment_id": "Aa",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "B",
+            "status": "CREATED",
+            "sequence": 1
+          },
+          {
+            "shipment_id": "Z",
+            "status": "CREATED",
+            "sequence": 1
+          }
+        ],
+        "next_token": "bGlzdDoxOlo"
+      }
+    }
+  },
+  {
+    "name": "list_longest_cursor",
+    "operation": "list",
+    "query": "next_token=bGlzdDoxOnp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6enp6eno",
+    "deliver": [
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+        }
+      },
+      {
+        "event": "example.json",
+        "with": {
+          "shipment_id": "zz"
+        }
+      }
+    ],
+    "database": true,
+    "expect": {
+      "http": 200,
+      "body": {
+        "schema_version": 1,
+        "shipments": [],
+        "next_token": null
+      }
+    }
+  },
+  {
+    "name": "list_limit_zero",
+    "operation": "list",
+    "query": "limit=0",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_limit"
+      }
+    }
+  },
+  {
+    "name": "list_limit_above_maximum",
+    "operation": "list",
+    "query": "limit=101",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_limit"
+      }
+    }
+  },
+  {
+    "name": "list_limit_negative",
+    "operation": "list",
+    "query": "limit=-1",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_limit"
+      }
+    }
+  },
+  {
+    "name": "list_limit_text",
+    "operation": "list",
+    "query": "limit=ten",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_limit"
+      }
+    }
+  },
+  {
+    "name": "list_limit_blank",
+    "operation": "list",
+    "query": "limit=",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_limit"
+      }
+    }
+  },
+  {
+    "name": "list_limit_leading_zero",
+    "operation": "list",
+    "query": "limit=01",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_limit"
+      }
+    }
+  },
+  {
+    "name": "list_limit_decimal",
+    "operation": "list",
+    "query": "limit=1.0",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_limit"
+      }
+    }
+  },
+  {
+    "name": "list_limit_space",
+    "operation": "list",
+    "query": "limit=+1",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_limit"
+      }
+    }
+  },
+  {
+    "name": "list_limit_non_ascii_digit",
+    "operation": "list",
+    "query": "limit=%D9%A1",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_limit"
+      }
+    }
+  },
+  {
+    "name": "list_limit_huge",
+    "operation": "list",
+    "query": "limit=99999999999999999999999999999999999999999999999999",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_limit"
+      }
+    }
+  },
+  {
+    "name": "list_token_blank",
+    "operation": "list",
+    "query": "next_token=",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_token"
+      }
+    }
+  },
+  {
+    "name": "list_token_not_base64",
+    "operation": "list",
+    "query": "next_token=%21%21%21",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_token"
+      }
+    }
+  },
+  {
+    "name": "list_token_padded",
+    "operation": "list",
+    "query": "next_token=bGlzdDoxOmFi%3D%3D",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_token"
+      }
+    }
+  },
+  {
+    "name": "list_token_standard_alphabet",
+    "operation": "list",
+    "query": "next_token=%2B%2B%2F%2F",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_token"
+      }
+    }
+  },
+  {
+    "name": "list_token_impossible_length",
+    "operation": "list",
+    "query": "next_token=A",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_token"
+      }
+    }
+  },
+  {
+    "name": "list_token_too_long",
+    "operation": "list",
+    "query": "next_token=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_token"
+      }
+    }
+  },
+  {
+    "name": "list_token_plain_id",
+    "operation": "list",
+    "query": "next_token=s2",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_token"
+      }
+    }
+  },
+  {
+    "name": "list_token_other_version",
+    "operation": "list",
+    "query": "next_token=bGlzdDoyOnMy",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_token"
+      }
+    }
+  },
+  {
+    "name": "list_token_other_operation",
+    "operation": "list",
+    "query": "next_token=aGlzdG9yeToxOnMy",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_token"
+      }
+    }
+  },
+  {
+    "name": "list_token_missing_prefix",
+    "operation": "list",
+    "query": "next_token=czI",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_token"
+      }
+    }
+  },
+  {
+    "name": "list_token_repeated_prefix",
+    "operation": "list",
+    "query": "next_token=bGlzdDoxOmxpc3Q6MTpzMg",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_token"
+      }
+    }
+  },
+  {
+    "name": "list_token_empty_id",
+    "operation": "list",
+    "query": "next_token=bGlzdDoxOg",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_token"
+      }
+    }
+  },
+  {
+    "name": "list_token_invalid_id",
+    "operation": "list",
+    "query": "next_token=bGlzdDoxOi1zMg",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_token"
+      }
+    }
+  },
+  {
+    "name": "list_token_receipt_id",
+    "operation": "list",
+    "query": "next_token=bGlzdDoxOmV2ZW50I2Ux",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_token"
+      }
+    }
+  },
+  {
+    "name": "list_token_newline",
+    "operation": "list",
+    "query": "next_token=bGlzdDoxOnMyCg",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_token"
+      }
+    }
+  },
+  {
+    "name": "list_token_long_id",
+    "operation": "list",
+    "query": "next_token=bGlzdDoxOmFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFh",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_token"
+      }
+    }
+  },
+  {
+    "name": "list_token_non_ascii",
+    "operation": "list",
+    "query": "next_token=bGlzdDoxOsOp",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_token"
+      }
+    }
+  },
+  {
+    "name": "list_token_non_canonical_bits",
+    "operation": "list",
+    "query": "next_token=bGlzdDoxOmFiYx",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_token"
+      }
+    }
+  },
+  {
+    "name": "list_parameter_unknown",
+    "operation": "list",
+    "query": "status=CREATED",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_parameter"
+      }
+    }
+  },
+  {
+    "name": "list_parameter_unknown_blank",
+    "operation": "list",
+    "query": "x",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_parameter"
+      }
+    }
+  },
+  {
+    "name": "list_parameter_case_sensitive",
+    "operation": "list",
+    "query": "Limit=2",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_parameter"
+      }
+    }
+  },
+  {
+    "name": "list_parameter_duplicate_limit",
+    "operation": "list",
+    "query": "limit=2&limit=2",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_parameter"
+      }
+    }
+  },
+  {
+    "name": "list_parameter_duplicate_token",
+    "operation": "list",
+    "query": "next_token=bGlzdDoxOnMy&next_token=bGlzdDoxOnMy",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_parameter"
+      }
+    }
+  },
+  {
+    "name": "list_parameter_invalid_utf8",
+    "operation": "list",
+    "query": "%FF=1",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_parameter"
+      }
+    }
+  },
+  {
+    "name": "list_parameter_too_long",
+    "operation": "list",
+    "query": "x=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_parameter"
+      }
+    }
+  }
+]

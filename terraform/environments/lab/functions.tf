@@ -6,17 +6,16 @@ locals {
     consume = { TABLE_NAME = module.table.name }
     query   = { TABLE_NAME = module.table.name }
   }
-  # A consulta precisa de margem sobre os timeouts e o retry do SDK para devolver o 503 do contrato.
-  timeouts = { query = 10 }
-  # A CPU da Lambda é proporcional à memória, e a carga do SDK no cold start é limitada por CPU.
-  memory = { ingest = 256, consume = 256, query = 128 }
   permissions = {
     ingest = [{ actions = ["events:PutEvents"], resource = module.events.bus_arn }]
     consume = [
       { actions = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"], resource = module.queue.arn },
       { actions = ["dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:GetItem"], resource = module.table.arn },
     ]
-    query = [{ actions = ["dynamodb:GetItem"], resource = module.table.arn }]
+    query = [
+      { actions = ["dynamodb:GetItem"], resource = module.table.arn },
+      { actions = ["dynamodb:Query"], resource = module.table.index_arns[local.list_index] },
+    ]
   }
 }
 module "function" {
@@ -28,8 +27,8 @@ module "function" {
   region                         = local.profile.region
   handler                        = "handlers.${each.key}"
   package_path                   = var.package_path
-  timeout_seconds                = lookup(local.timeouts, each.key, local.timeout)
-  memory_size                    = local.memory[each.key]
+  timeout_seconds                = local.timeout
+  memory_size                    = local.memory
   reserved_concurrent_executions = 2
   environment_variables          = each.value
   policy_statements              = local.permissions[each.key]

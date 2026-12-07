@@ -10,7 +10,12 @@ def main() -> None:
     target = ROOT / "local/handlers.zip"
     target.parent.mkdir(exist_ok=True)
     with ZipFile(target, "w") as archive:
-        for name in ("contract.py", "handlers.py", "query.py"):
+        for name in (
+            "contract.py",
+            "handlers.py",
+            "query.py",
+            "shipment_collections.py",
+        ):
             entry = ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
             entry.external_attr = 0o100644 << 16
             archive.writestr(

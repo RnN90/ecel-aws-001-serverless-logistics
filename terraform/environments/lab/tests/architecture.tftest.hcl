@@ -53,8 +53,8 @@ run "local_contract" {
     error_message = "DLQs distintas e retry limitado."
   }
   assert {
-    condition     = local.timeout == 15 && local.timeouts == { query = 10 } && local.memory == { ingest = 256, consume = 256, query = 128 }
-    error_message = "Ingestão e consumidora precisam de margem para o cold start."
+    condition     = local.timeout == 15 && local.memory == 256
+    error_message = "As três funções precisam de margem para o cold start."
   }
 }
 run "query_route" {
@@ -72,12 +72,31 @@ run "query_route" {
     error_message = "Invocação restrita ao GET de remessas, ao stage e à conta."
   }
   assert {
-    condition     = jsonencode(local.permissions.query) == jsonencode([{ actions = ["dynamodb:GetItem"], resource = module.table.arn }]) && keys(local.handlers.query) == ["TABLE_NAME"]
-    error_message = "A identidade de consulta só lê itens da tabela do LAB."
+    condition     = jsonencode(local.permissions.query) == jsonencode([{ actions = ["dynamodb:GetItem"], resource = module.table.arn }, { actions = ["dynamodb:Query"], resource = "${module.table.arn}/index/shipments-by-id" }]) && keys(local.handlers.query) == ["TABLE_NAME"]
+    error_message = "A identidade de consulta só lê itens da tabela e consulta o índice da listagem."
   }
   assert {
     condition     = output.query_endpoint == "https://a1b2c3.execute-api.us-east-1.amazonaws.com/lab/shipments" && output.endpoint == "https://a1b2c3.execute-api.us-east-1.amazonaws.com/lab/shipment-events"
     error_message = "URLs das duas rotas."
+  }
+}
+run "collection_routes" {
+  command = plan
+  assert {
+    condition     = { for key, route in aws_apigatewayv2_route.collection : key => route.route_key } == { history = "GET /shipments/{shipment_id}/events", list = "GET /shipments" }
+    error_message = "Somente histórico e listagem."
+  }
+  assert {
+    condition     = alltrue([for route in aws_apigatewayv2_route.collection : route.authorization_type == "AWS_IAM" && route.api_id == module.api.api_id])
+    error_message = "As rotas de coleção exigem IAM na HTTP API existente."
+  }
+  assert {
+    condition     = aws_lambda_permission.list.function_name == "ecel-aws-001-lab-query" && aws_lambda_permission.list.principal == "apigateway.amazonaws.com" && aws_lambda_permission.list.source_account == var.account_id && aws_lambda_permission.list.source_arn == "arn:aws:execute-api:us-east-1:000000000000:a1b2c3/lab/GET/shipments"
+    error_message = "Invocação da listagem restrita à rota exata, ao stage e à conta."
+  }
+  assert {
+    condition     = module.table.name == "ecel-aws-001-lab-shipments" && keys(module.table.index_arns) == ["shipments-by-id"]
+    error_message = "Tabela e índice precisam ter os nomes liberados na workload boundary."
   }
 }
 run "reject_boundary" {

@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Listagem de remessas v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "shipments",
+    "next_token"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "shipments": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "shipment_id",
+          "status",
+          "sequence"
+        ],
+        "properties": {
+          "shipment_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+          },
+          "status": {
+            "enum": [
+              "CREATED",
+              "IN_TRANSIT",
+              "DELIVERED"
+            ]
+          },
+          "sequence": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3
+          }
+        },
+        "oneOf": [
+          {
+            "properties": {
+              "sequence": {
+                "const": 1
+              },
+              "status": {
+                "const": "CREATED"
+              }
+            }
+          },
+          {
+            "properties": {
+              "sequence": {
+                "const": 2
+              },
+              "status": {
+                "const": "IN_TRANSIT"
+              }
+            }
+          },
+          {
+            "properties": {
+              "sequence": {
+                "const": 3
+              },
+              "status": {
+                "const": "DELIVERED"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "next_token": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    }
+  }
+}
