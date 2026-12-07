@@ -1,6 +1,7 @@
 locals {
-  prefix  = "ecel-aws-001-lab"
-  timeout = 5
+  prefix = "ecel-aws-001-lab"
+  # Ingestão e consumidora. A fila deriva dele a visibilidade: 6 x 15 = 90 s, sem batching window.
+  timeout = 15
   profile = jsondecode(file("${path.module}/../../../governance/metadata.json"))
   tags = merge({
     for key in ["program", "environment", "data_classification", "cost_center", "lab_id"] :

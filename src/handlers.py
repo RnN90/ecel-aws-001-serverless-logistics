@@ -17,6 +17,22 @@ def client(service: str) -> Any:
     return boto3.client(service)
 
 
+@lru_cache
+def event_publisher() -> Any:
+    """Duas tentativas de até 3 s, mais o backoff, cabem no timeout de 15 s e deixam margem para o 503."""
+    import boto3
+    from botocore.config import Config
+
+    return boto3.client(
+        "events",
+        config=Config(
+            connect_timeout=1,
+            read_timeout=2,
+            retries={"mode": "standard", "total_max_attempts": 2},
+        ),
+    )
+
+
 def log(outcome: str, event: ShipmentEvent | None = None) -> None:
     fields = {"outcome": outcome}
     if event:
@@ -47,7 +63,7 @@ def ingest(request: dict[str, Any], context: Any) -> dict[str, Any]:
         log("invalid")
         return {"statusCode": 400}
     try:
-        result = client("events").put_events(
+        result = event_publisher().put_events(
             Entries=[
                 {
                     "Source": "ecel.logistics",

@@ -108,6 +108,8 @@ done
 
 `$API` é a URL do stage (`https://<api-id>.execute-api.us-east-1.amazonaws.com/lab`). O aceite exige `CREATED`, `IN_TRANSIT` e `DELIVERED`, nesta ordem, 404 para uma remessa inexistente e 400 para um identificador inválido. Repita o ciclo só com um `shipment_id` novo ou depois do Cleanup: os recibos persistem durante o exercício.
 
+Para homologar o cold start, o `POST` de `CREATED` deve ser a primeira requisição autenticada após o Deploy, sem aquecimento. Ele deve retornar 202, e a projeção deve aparecer sem `Status: timeout` nos logs da `consume`. Registre `Init Duration`, `Duration` e `Max Memory Used` das linhas `REPORT` de `ingest`, `consume` e `query`, além do tempo até a projeção.
+
 ## Ecossistema ECEL
 
 | Repositório | Responsabilidade |

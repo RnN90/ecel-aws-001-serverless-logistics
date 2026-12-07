@@ -26,7 +26,16 @@ O produtor chama `POST /shipment-events` com IAM/SigV4. O [contrato v1](../contr
 
 A proposta transfere a escrita DynamoDB da ingestão para a consumidora. Assim o aceite não depende de duas escritas independentes. Uma transação insere o recibo do evento com condição de ausência e atualiza a projeção da remessa com condição sobre a sequência e o estado anterior. A partição identifica a remessa e a sort key distingue a projeção dos recibos. Guardar hash do conteúdo normalizado no recibo. Após conflito, leitura consistente distingue duplicata idêntica (ack), mesmo ID com outro conteúdo (falha observável) e lacuna de sequência (retry). Eventos terminais inválidos seguem à DLQ após tentativas limitadas. A retenção dos recibos cobre toda a janela de replay do exercício.
 
-Começar com batch de 5, resposta parcial por mensagem, timeout da consumidora de 5 s, visibilidade de 60 s, sem batching window e maxReceiveCount de 5. SQS standard pode repetir ou reordenar entregas. Configurar também retry limitado no target EventBridge e DLQ própria para falhas antes da fila principal. Restringir SendMessage das regras por SourceArn. Retenção proposta de 1 dia na fila e 4 dias nas DLQs, sujeita ao teardown em 24 h. Registrar event_id, shipment_id sintético, sequência e resultado nos limites assíncronos. Usar métricas de erros, throttling, idade da fila e mensagens nas DLQs, alarmes e traces amostrados. Correlacionar por event_id mesmo onde o trace não se propagar. CloudTrail existente cobre ações administrativas conforme cobertura verificada. O exercício dispensa um novo trail. Step Functions/SNS dependem de um fluxo de exceção que justifique orquestração e notificação. Bedrock depende de objetivo, modelo e verba próprios. Essas extensões ficam fora do custo e do aceite da primeira fatia.
+Começar com batch de 5, resposta parcial por mensagem, timeout da consumidora de 15 s, visibilidade de 90 s (6 vezes o timeout), sem batching window e maxReceiveCount de 5. SQS standard pode repetir ou reordenar entregas. Configurar também retry limitado no target EventBridge e DLQ própria para falhas antes da fila principal. Restringir SendMessage das regras por SourceArn. Retenção proposta de 1 dia na fila e 4 dias nas DLQs, sujeita ao teardown em 24 h. Registrar event_id, shipment_id sintético, sequência e resultado nos limites assíncronos. Usar métricas de erros, throttling, idade da fila e mensagens nas DLQs, alarmes e traces amostrados. Correlacionar por event_id mesmo onde o trace não se propagar. CloudTrail existente cobre ações administrativas conforme cobertura verificada. O exercício dispensa um novo trail. Step Functions/SNS dependem de um fluxo de exceção que justifique orquestração e notificação. Bedrock depende de objetivo, modelo e verba próprios. Essas extensões ficam fora do custo e do aceite da primeira fatia.
+
+### Orçamento de tempo da ingestão e da consumidora
+
+Com 128 MB e 5 s, o primeiro cold start das duas funções estourou o timeout na homologação de 07/12/2026. A ingestão devolveu 500, fora do contrato, e a projeção só apareceu no retry do SQS. A `query`, também com 128 MB, levou 6,1 s na primeira chamada. A memória usada ficou entre 80 e 90 MB, e a fase de init, em 0,13 s: o SDK é carregado dentro do handler, com a CPU proporcional à memória.
+
+- **Ingestão e consumidora:** 256 MB e 15 s. O limite comporta o maior cold start medido, mesmo sem ganho de CPU.
+- **PutEvents:** no máximo duas tentativas, com 1 s de conexão e 2 s de leitura. O pior caso, 7 s com o backoff, deixa 8 s para o cold start e o 503 do contrato. O cliente repete o mesmo ID.
+- **Consumidora:** timeouts e retries padrão do SDK. Uma função interrompida devolve o lote à fila, e os recibos tornam a repetição segura.
+- **Efeito da visibilidade de 90 s:** uma mensagem que sempre falha chega à DLQ em cerca de 7,5 min, e não mais em 5 min.
 
 ### Consulta de remessas
 
@@ -60,11 +69,11 @@ AW-003 fase 2 foi adiada até existir um workflow cloud consumidor. Apresentar o
 
 Budget mensal existente de USD 25 na member account. A configuração não filtra por serviço, tag, região ou LAB. Exclui créditos e reembolsos e alerta em 50/80/100% ACTUAL e 100% FORECASTED. O consumo do LAB participa do total da conta. O nome do budget identifica sua administração pela Foundation. O exercício prevê acompanhamento por inventário e tags de alocação quando ativas, verificação posterior de faturamento e envelope aprovado de USD 1 por exercício. O budget envia alertas, sem impor teto nem iniciar teardown.
 
-Estimativa de engenharia em us-east-1 para até 1.000 eventos de 4 KiB em 24 h, duas funções de 128 MiB por 200 ms por evento, até 20% de entregas adicionais, 10 MB totais de logs, traces sob hipótese de amostragem de 5% (o reservatório pode elevar a fração em baixo volume), dois alarmes standard e tráfego de resposta pequeno. Sem Free Tier ou créditos. Ordens de grandeza para revisão antes do deployment:
+Estimativa de engenharia em us-east-1 para até 1.000 eventos de 4 KiB em 24 h, duas funções de 256 MiB por 200 ms por evento, até 20% de entregas adicionais, 10 MB totais de logs, traces sob hipótese de amostragem de 5% (o reservatório pode elevar a fração em baixo volume), dois alarmes standard e tráfego de resposta pequeno. Sem Free Tier ou créditos. Ordens de grandeza para revisão antes do deployment:
 
 | Componente | Modelo para uma execução | Estimativa USD |
 | --- | --- | ---: |
-| HTTP API, Lambda, EventBridge | 1.000 requests, até 2.400 invocações e 60 GB-s, até 1.200 eventos customizados | < 0,01 |
+| HTTP API, Lambda, EventBridge | 1.000 requests, até 2.400 invocações e 120 GB-s, até 1.200 eventos customizados | < 0,01 |
 | SQS e DynamoDB | Incluir polling durante 24 h, retry e escritas transacionais de recibo e projeção | < 0,05 |
 | Logs, alarmes, traces | Ingestão, consultas limitadas, retenção de 7 dias e alarmes proporcionais à janela | < 0,05 |
 | S3 e transferência | State pequeno, versões, locks e respostas curtas | < 0,01 |

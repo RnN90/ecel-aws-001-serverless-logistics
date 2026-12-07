@@ -127,7 +127,7 @@ def test_retry_order_and_atomicity(monkeypatch, capsys):
 )
 def test_ingest_rejects_before_sdk(payload, monkeypatch):
     sdk = Mock()
-    monkeypatch.setattr(handlers, "client", sdk)
+    monkeypatch.setattr(handlers, "event_publisher", sdk)
     assert handlers.ingest({"body": payload}, None)["statusCode"] == 400
     sdk.assert_not_called()
 
@@ -148,7 +148,7 @@ def test_publish_confirmation(reply, status, monkeypatch):
     else:
         bus.put_events.return_value = reply
     monkeypatch.setenv("EVENT_BUS", "lab-bus")
-    monkeypatch.setattr(handlers, "client", lambda _: bus)
+    monkeypatch.setattr(handlers, "event_publisher", lambda: bus)
     request = {
         "isBase64Encoded": True,
         "body": base64.b64encode(json.dumps(EXAMPLE).encode()).decode(),
