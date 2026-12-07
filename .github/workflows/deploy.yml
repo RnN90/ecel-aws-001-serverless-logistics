@@ -59,15 +59,24 @@ jobs:
         run: |
           aws lambda get-account-settings --output json --no-cli-pager \
             | python3 -B scripts/pipeline.py preflight | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Frontend do Quality desta execução
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.quality.outputs.web_artifact_id }}
+          path: ${{ runner.temp }}/web-artifact
       - name: Plan do LAB
         env:
+          WEB_SHA256: ${{ needs.quality.outputs.web_sha256 }}
           ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
           LAB_OWNER: ${{ secrets.LAB_OWNER }}
         run: |
           bundle="$ECEL_WORK/bundle"; mkdir -m 700 "$bundle"
           python3 -B scripts/package.py && cp local/handlers.zip "$bundle/handlers.zip"
+          # Conferido contra o output do Quality antes do uso. Sem novo build e sem executar nada do artifact.
+          python3 -B scripts/frontend.py unpack --source "$RUNNER_TEMP/web-artifact" --sha256 "$WEB_SHA256" --out "$bundle/web"
+          cp "$RUNNER_TEMP/web-artifact/web.zip" "$RUNNER_TEMP/web-artifact/web-manifest.json" "$bundle/"
           python3 -B scripts/pipeline.py tfvars --out "$ECEL_WORK/lab.tfvars.json" --account "$ACCOUNT_ID" \
-            --owner "$LAB_OWNER" --package "$bundle/handlers.zip"
+            --owner "$LAB_OWNER" --package "$bundle/handlers.zip" --web "$bundle/web"
           terraform -chdir="$LAB_DIR" plan -lock=true -var-file="$ECEL_WORK/lab.tfvars.json" -out="$bundle/tfplan" \
             > "$ECEL_WORK/plan.log" 2>&1 || { tail -n 30 "$ECEL_WORK/plan.log"; exit 1; }
           terraform -chdir="$LAB_DIR" show -json "$bundle/tfplan" \
@@ -80,8 +89,8 @@ jobs:
         run: |
           bundle="$ECEL_WORK/bundle"
           python3 -B scripts/pipeline.py manifest --kind apply --plan "$bundle/tfplan" --package "$bundle/handlers.zip" \
-            --summary "$bundle/summary.md" > "$bundle/manifest.json"
-          tar -C "$bundle" -cf "$ECEL_WORK/bundle.tar" tfplan handlers.zip manifest.json summary.md
+            --web-manifest "$bundle/web-manifest.json" --summary "$bundle/summary.md" > "$bundle/manifest.json"
+          tar -C "$bundle" -cf "$ECEL_WORK/bundle.tar" tfplan handlers.zip web.zip web-manifest.json manifest.json summary.md
           sha=$(sha256sum "$ECEL_WORK/bundle.tar" | cut -d' ' -f1)
           key="aws-001/${GITHUB_RUN_ID}/${GITHUB_RUN_ATTEMPT}/apply.tar"
           aws s3api put-object --bucket "$PLAN_BUCKET" --key "$key" --body "$ECEL_WORK/bundle.tar" \
@@ -91,7 +100,7 @@ jobs:
           { echo; echo "Bundle: \`$key\` · SHA-256 \`$sha\`"; echo "Aprovar **lab-deploy** somente se este resumo foi revisado."; } >> "$GITHUB_STEP_SUMMARY"
 
   apply:
-    needs: plan
+    needs: [quality, plan]
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     environment: lab-deploy
@@ -118,15 +127,18 @@ jobs:
           PLAN_BUCKET: ${{ secrets.PLAN_BUCKET }}
           BUNDLE_KEY: ${{ needs.plan.outputs.bundle_key }}
           BUNDLE_SHA256: ${{ needs.plan.outputs.bundle_sha256 }}
+          WEB_SHA256: ${{ needs.quality.outputs.web_sha256 }}
         run: |
           case "$BUNDLE_KEY" in "aws-001/${GITHUB_RUN_ID}/"*/apply.tar) ;; *) echo "bundle de outra execução" >&2; exit 3 ;; esac
           aws s3api get-object --bucket "$PLAN_BUCKET" --key "$BUNDLE_KEY" --checksum-mode ENABLED \
             "$ECEL_WORK/bundle.tar" --output json > /dev/null
           echo "$BUNDLE_SHA256  $ECEL_WORK/bundle.tar" | sha256sum -c --quiet
           bundle="$ECEL_WORK/bundle"; mkdir -m 700 "$bundle"
-          tar -C "$bundle" --no-same-owner --no-same-permissions -xf "$ECEL_WORK/bundle.tar" tfplan handlers.zip manifest.json summary.md
+          tar -C "$bundle" --no-same-owner --no-same-permissions -xf "$ECEL_WORK/bundle.tar" tfplan handlers.zip web.zip web-manifest.json manifest.json summary.md
           python3 -B scripts/pipeline.py verify --kind apply --manifest "$bundle/manifest.json" \
-            --plan "$bundle/tfplan" --package "$bundle/handlers.zip" --summary "$bundle/summary.md"
+            --plan "$bundle/tfplan" --package "$bundle/handlers.zip" --web-manifest "$bundle/web-manifest.json" --summary "$bundle/summary.md"
+          # Mesmo caminho do plan: o Terraform publica só os arquivos conferidos aqui.
+          python3 -B scripts/frontend.py unpack --source "$bundle" --sha256 "$WEB_SHA256" --out "$bundle/web"
           # O resumo aprovado precisa corresponder ao plan que será aplicado (regenerado aqui, comparado byte a byte).
           terraform -chdir="$LAB_DIR" show -json "$bundle/tfplan" | python3 -B scripts/pipeline.py summarize --kind apply \
             | cmp -s - "$bundle/summary.md" || { echo "resumo aprovado diverge do plan a aplicar" >&2; exit 3; }
@@ -143,7 +155,7 @@ jobs:
         run: aws s3api delete-object --bucket "$PLAN_BUCKET" --key "$BUNDLE_KEY" --output json > /dev/null
 
   acceptance:
-    needs: apply
+    needs: [quality, apply]
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     environment: lab-plan
@@ -159,14 +171,21 @@ jobs:
           account-id: ${{ secrets.AWS_ACCOUNT_ID }}
           role: ecel-aws-001-ci-plan
           state-bucket: ${{ secrets.TF_STATE_BUCKET }}
+      - name: Frontend do Quality desta execução
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.quality.outputs.web_artifact_id }}
+          path: ${{ runner.temp }}/web-artifact
       - name: No-op plan e inventário
         env:
+          WEB_SHA256: ${{ needs.quality.outputs.web_sha256 }}
           ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
           LAB_OWNER: ${{ secrets.LAB_OWNER }}
         run: |
           python3 -B scripts/package.py && mkdir -m 700 "$ECEL_WORK/bundle" && cp local/handlers.zip "$ECEL_WORK/bundle/handlers.zip"
+          python3 -B scripts/frontend.py unpack --source "$RUNNER_TEMP/web-artifact" --sha256 "$WEB_SHA256" --out "$ECEL_WORK/bundle/web"
           python3 -B scripts/pipeline.py tfvars --out "$ECEL_WORK/lab.tfvars.json" --account "$ACCOUNT_ID" \
-            --owner "$LAB_OWNER" --package "$ECEL_WORK/bundle/handlers.zip"
+            --owner "$LAB_OWNER" --package "$ECEL_WORK/bundle/handlers.zip" --web "$ECEL_WORK/bundle/web"
           terraform -chdir="$LAB_DIR" plan -lock=true -var-file="$ECEL_WORK/lab.tfvars.json" -out="$ECEL_WORK/noop.tfplan" \
             > "$ECEL_WORK/noop.log" 2>&1 || { tail -n 30 "$ECEL_WORK/noop.log"; exit 1; }
           terraform -chdir="$LAB_DIR" show -json "$ECEL_WORK/noop.tfplan" \
@@ -194,6 +213,32 @@ jobs:
           get=$(status "$base/acceptance-probe"); history=$(status "$base/acceptance-probe/events"); list=$(status "$base")
           echo "Sem assinatura: POST $post, GET $get, histórico $history, listagem $list (esperado 403 nas quatro rotas)." | tee -a "$GITHUB_STEP_SUMMARY"
           [[ "$post $get $history $list" == "403 403 403 403" ]] || { echo "::error title=Aceite HTTP API::Rota sem exigência de IAM ou ausente."; exit 3; }
+      - name: Aceite do frontend
+        env:
+          ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+          WEB_SHA256: ${{ needs.quality.outputs.web_sha256 }}
+        run: |
+          site=$(terraform -chdir="$LAB_DIR" output -raw web_url)
+          terraform -chdir="$LAB_DIR" output -json web_config > "$ECEL_WORK/web-config.json"
+          python3 -B scripts/frontend.py accept --source "$RUNNER_TEMP/web-artifact" --sha256 "$WEB_SHA256" --site "$site" \
+            --config "$ECEL_WORK/web-config.json" --submit-path /shipment-events \
+            --headers authorization,x-amz-date,x-amz-security-token | tee -a "$GITHUB_STEP_SUMMARY"
+          code=$(curl -sS -o /dev/null -w '%{http_code}' --proto =https --max-time 20 \
+            "https://ecel-aws-001-lab-web-$ACCOUNT_ID.s3.us-east-1.amazonaws.com/index.html" || true)
+          [[ "$code" == 403 ]] || { echo "::error title=Aceite S3::Acesso direto ao bucket retornou HTTP $code, esperado 403."; exit 3; }
+          auth() { jq -er ".auth.$1" "$ECEL_WORK/web-config.json"; }
+          pool=$(aws cognito-idp describe-user-pool --user-pool-id "$(auth user_pool_id)" \
+            --query UserPool.AdminCreateUserConfig.AllowAdminCreateUserOnly --output text --no-cli-pager)
+          # Só os campos conferidos: um client secret nunca chega ao log.
+          client=$(aws cognito-idp describe-user-pool-client --user-pool-id "$(auth user_pool_id)" --client-id "$(auth client_id)" \
+            --query "UserPoolClient.[!ClientSecret, join(',', CallbackURLs), join(',', AllowedOAuthFlows), join(',', ExplicitAuthFlows)]" \
+            --output json --no-cli-pager | jq -c .)
+          guest=$(aws cognito-identity describe-identity-pool --identity-pool-id "$(auth identity_pool_id)" \
+            --query '[AllowUnauthenticatedIdentities, AllowClassicFlow]' --output json --no-cli-pager | jq -c .)
+          [[ "$pool" == True && "$guest" == '[false,false]' && "$client" == "[true,\"$site/\",\"code\",\"ALLOW_REFRESH_TOKEN_AUTH\"]" ]] \
+            || { echo "::error title=Aceite Cognito::Configuração diferente da aprovada."; exit 3; }
+          echo "S3 direto 403. Cognito sem autocadastro, sem client secret, sem visitante e com callback só do site." | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Frontend: $site" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Lifecycle, custo e handoff
         run: |
           {

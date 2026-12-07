@@ -19,3 +19,7 @@ __pycache__/
 *.tfvars
 *.tfvars.json
 backend.hcl
+
+# Frontend: dependências e build
+node_modules/
+dist/

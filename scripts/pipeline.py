@@ -176,6 +176,42 @@ RESIDUAL_QUERIES = {
         "--query",
         "MetricAlarms[].AlarmName",
     ],
+    "distributions": [
+        "cloudfront",
+        "list-distributions",
+        "--query",
+        "DistributionList.Items[?starts_with(Comment, 'ecel-aws-001-lab')].Id",
+    ],
+    "origin_access_controls": [
+        "cloudfront",
+        "list-origin-access-controls",
+        "--query",
+        "OriginAccessControlList.Items[?starts_with(Name, 'ecel-aws-001-lab')].Name",
+    ],
+    "response_headers_policies": [
+        "cloudfront",
+        "list-response-headers-policies",
+        "--type",
+        "custom",
+        "--query",
+        "ResponseHeadersPolicyList.Items[].ResponseHeadersPolicy.ResponseHeadersPolicyConfig.Name | [?starts_with(@, 'ecel-aws-001-lab')]",
+    ],
+    "user_pools": [
+        "cognito-idp",
+        "list-user-pools",
+        "--max-results",
+        "60",
+        "--query",
+        "UserPools[?starts_with(Name, 'ecel-aws-001-lab')].Name",
+    ],
+    "identity_pools": [
+        "cognito-identity",
+        "list-identity-pools",
+        "--max-results",
+        "60",
+        "--query",
+        "IdentityPools[?starts_with(IdentityPoolName, 'ecel-aws-001-lab')].IdentityPoolName",
+    ],
 }
 
 
@@ -198,30 +234,49 @@ def residuals(run: Any, names: list[str] | None = None) -> dict[str, list[str]]:
 # Propagação observada (cleanup 47245221448): o ARN do Event Source Mapping excluído às 01:42:41Z seguia na Resource
 # Groups Tagging API às ~01:45:48Z e sumiu até 01:48Z (entre 3 e 6 min). Prazo de 600 s a partir do reconcile,
 # cerca do dobro do pior caso observado; backoff crescente. Sem espera quando o inventário já está vazio.
-ESM_ARN = re.compile(
-    r"^arn:aws:lambda:[a-z0-9-]+:\d{12}:event-source-mapping:([0-9a-f-]{36})$"
+# Frontend (Phase 02.3): mesma regra para os tipos novos. Cada ARN tem a leitura nativa e o único erro que prova ausência.
+NATIVE_READS = (
+    (
+        r"arn:aws:lambda:[a-z0-9-]+:\d{12}:event-source-mapping:([0-9a-f-]{36})",
+        ["lambda", "get-event-source-mapping", "--uuid"],
+        "ResourceNotFoundException",
+    ),
+    (
+        r"arn:aws:cloudfront::\d{12}:distribution/([A-Z0-9]+)",
+        ["cloudfront", "get-distribution", "--id"],
+        "NoSuchDistribution",
+    ),
+    (
+        r"arn:aws:cognito-idp:[a-z0-9-]+:\d{12}:userpool/([\w-]+)",
+        ["cognito-idp", "describe-user-pool", "--user-pool-id"],
+        "ResourceNotFoundException",
+    ),
+    (
+        r"arn:aws:cognito-identity:[a-z0-9-]+:\d{12}:identitypool/([a-z0-9-]+:[0-9a-f-]{36})",
+        ["cognito-identity", "describe-identity-pool", "--identity-pool-id"],
+        "ResourceNotFoundException",
+    ),
+    (
+        r"arn:aws:s3:::(ecel-aws-001-lab-web-\d{12})",
+        ["s3api", "get-bucket-tagging", "--bucket"],
+        "NoSuchBucket",
+    ),
 )
 RECONCILE_DEADLINE = 600.0
 RECONCILE_BACKOFF = (15.0, 30.0, 60.0, 120.0)
 
 
-def mapping_state(probe: Any, uuid: str) -> str:
-    """API nativa da Lambda: só ResourceNotFoundException comprova ausência; o resto não prova nada."""
-    returncode, _, stderr = probe(
-        [
-            "aws",
-            "lambda",
-            "get-event-source-mapping",
-            "--uuid",
-            uuid,
-            "--output",
-            "json",
-            "--no-cli-pager",
-        ]
-    )
-    if returncode == 0:
-        return "present"
-    return "absent" if "ResourceNotFoundException" in stderr else "unknown"
+def native_state(probe: Any, arn: str) -> str | None:
+    """API nativa do serviço: só o erro de inexistência comprova ausência; o resto não prova nada."""
+    for pattern, command, missing in NATIVE_READS:
+        if match := re.fullmatch(pattern, arn):
+            returncode, _, stderr = probe(
+                ["aws", *command, match[1], "--output", "json", "--no-cli-pager"]
+            )
+            if returncode == 0:
+                return "present"
+            return "absent" if f"({missing})" in stderr else "unknown"
+    return None
 
 
 def masked_ids(value: Any) -> Any:
@@ -239,8 +294,8 @@ def reconcile(
 ) -> dict[str, Any]:
     """Residuals com retentativa limitada só para defasagem comprovada da Tagging API (Evidence-Based Gating).
 
-    Reconsulta apenas as categorias afetadas, e só quando todo resíduo é um ARN de Event Source Mapping em `tagged`
-    que a API nativa da Lambda declara inexistente. Recurso presente, ausência não comprovada (AccessDenied,
+    Reconsulta apenas as categorias afetadas, e só quando todo resíduo é um ARN de `tagged` previsto em NATIVE_READS
+    que a API nativa do serviço declara inexistente. Recurso presente, ausência não comprovada (AccessDenied,
     throttling, timeout), outra categoria, falha de consulta ou prazo excedido: FAIL. PASS só com inventário vazio.
     """
     start, names = clock(), list(RESIDUAL_QUERIES)
@@ -277,9 +332,9 @@ def reconcile(
             )
         tagged = found.get("tagged", [])
         native = {
-            arn: mapping_state(probe, match.group(1))
+            arn: state
             for arn in tagged
-            if (match := ESM_ARN.match(arn))
+            if (state := native_state(probe, arn)) is not None
         }
         history.append(
             {
@@ -336,12 +391,13 @@ def preflight(settings: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
-def tfvars(out: Path, account: str, owner: str, package: Path) -> None:
+def tfvars(out: Path, account: str, owner: str, package: Path, web: Path) -> None:
     values = {
         "account_id": account,
         "owner": owner,
         "boundary_arn": f"arn:aws:iam::{account}:policy/ecel/ecel-aws-001-workload-boundary",
         "package_path": str(package),
+        "web_path": str(web),
     }
     descriptor = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(descriptor, "w") as stream:
@@ -362,6 +418,13 @@ def context(environ: dict[str, str]) -> dict[str, str]:
     return values
 
 
+def web_sha256(kind: str, web_manifest: Path | None) -> str | None:
+    """Só o apply publica o frontend, e nunca sem o manifest do Quality."""
+    if (kind == "apply") != (web_manifest is not None):
+        raise Refused("manifest do frontend ausente ou inesperado")
+    return sha256(web_manifest) if web_manifest else None
+
+
 def manifest(
     kind: str,
     plan: Path,
@@ -369,11 +432,12 @@ def manifest(
     summary_sha256: str,
     environ: dict[str, str],
     now: datetime,
+    web_manifest: Path | None = None,
 ) -> dict[str, Any]:
     if kind not in KINDS:
         raise Refused("tipo de plan desconhecido")
     return {
-        "schema": 2,
+        "schema": 3,
         **context(environ),
         "plan_run_attempt": environ.get("GITHUB_RUN_ATTEMPT", ""),
         "kind": kind,
@@ -384,6 +448,7 @@ def manifest(
         "plan_sha256": sha256(plan),
         "package_sha256": sha256(package),
         "package_path": str(package),
+        "web_manifest_sha256": web_sha256(kind, web_manifest),
         "summary_sha256": summary_sha256,
     }
 
@@ -396,28 +461,30 @@ def verify(
     summary: Path,
     environ: dict[str, str],
     now: datetime,
+    web_manifest: Path | None = None,
 ) -> str:
     """O apply aceita somente o plan revisado desta execução, deste commit e desta toolchain.
 
     O resumo aprovado também é vinculado: o workflow o regenera do plan a aplicar e compara byte a byte.
     """
-    if record.get("schema") != 2 or record.get("kind") != kind:
+    if record.get("schema") != 3 or record.get("kind") != kind:
         raise Refused("manifest de outro tipo de plan")
     for name, value in context(environ).items():
         if record.get(name) != value:
             raise Refused("manifest de outra execução, commit ou workflow: " + name)
-    expected = {
+    expected: dict[str, str | None] = {
         "terraform_version": TERRAFORM_VERSION,
         "backend_key": BACKEND_KEY,
         "lock_sha256": sha256(LAB / ".terraform.lock.hcl"),
         "plan_sha256": sha256(plan),
         "package_sha256": sha256(package),
         "package_path": str(package),
+        "web_manifest_sha256": web_sha256(kind, web_manifest),
         "summary_sha256": sha256(summary),
     }
-    for name, value in expected.items():
-        if record.get(name) != value:
-            raise Refused("integridade divergente: " + name)
+    for field, wanted in expected.items():
+        if record.get(field) != wanted:
+            raise Refused("integridade divergente: " + field)
     created = utc(record["created_at"])
     if not created <= now <= created + MAX_PLAN_AGE:
         raise Refused("plan expirado: gere novo plan e nova revisão")
@@ -435,6 +502,8 @@ def changes(show: dict[str, Any]) -> list[tuple[str, str, list[str]]]:
 
 
 BOUNDARY_SUFFIX = ":policy/ecel/ecel-aws-001-workload-boundary"
+WEB_BOUNDARY_SUFFIX = ":policy/ecel/ecel-aws-001-web-boundary"
+WEB_ROLE = "ecel-aws-001-lab-web-user"
 UNKNOWN = "(conhecido somente após o apply)"
 
 
@@ -466,8 +535,13 @@ def iam_details(show: dict[str, Any]) -> list[str]:
             raise Refused(
                 f"{item['address']}: permissions boundary desconhecida no plan"
             )
-        if not isinstance(boundary, str) or not boundary.endswith(BOUNDARY_SUFFIX):
-            raise Refused(f"{item['address']}: role sem a workload boundary do LAB")
+        # A role do usuário do frontend usa só a boundary dela; qualquer outra role, só a de workload.
+        web = item["address"] == "aws_iam_role.web_user"
+        if web != (after.get("name") == WEB_ROLE):
+            raise Refused(f"{item['address']}: nome reservado à role do frontend")
+        suffix = WEB_BOUNDARY_SUFFIX if web else BOUNDARY_SUFFIX
+        if not isinstance(boundary, str) or not boundary.endswith(suffix):
+            raise Refused(f"{item['address']}: role sem a boundary exigida no LAB")
         trust = (
             UNKNOWN
             if unknown.get("assume_role_policy")
@@ -497,7 +571,7 @@ def iam_details(show: dict[str, Any]) -> list[str]:
 def summarize(show: dict[str, Any], kind: str) -> str:
     """Resumo publicável: endereços, tipos e ações, além de trust e boundary das roles IAM criadas ou alteradas.
 
-    Recusa planos fora do tipo aprovado e roles sem a workload boundary do LAB.
+    Recusa planos fora do tipo aprovado e roles sem a boundary exigida no LAB.
     """
     rows = changes(show)
     actions = [action for _, _, item in rows for action in item]
@@ -560,6 +634,7 @@ def main(argv: list[str] | None = None) -> int:
     variables.add_argument("--account", required=True)
     variables.add_argument("--owner", required=True)
     variables.add_argument("--package", type=Path, required=True)
+    variables.add_argument("--web", type=Path, required=True)
     record = sub.add_parser("manifest")
     check = sub.add_parser("verify")
     for item in (record, check):
@@ -568,6 +643,7 @@ def main(argv: list[str] | None = None) -> int:
         item.add_argument("--package", type=Path, required=True)
     for item in (record, check):
         item.add_argument("--summary", type=Path, required=True)
+        item.add_argument("--web-manifest", type=Path)
     check.add_argument("--manifest", type=Path, required=True)
     summary = sub.add_parser("summarize")
     summary.add_argument("--kind", choices=(*KINDS, "noop"), required=True)
@@ -613,7 +689,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "preflight":
             print(json.dumps(preflight(json.load(sys.stdin))))
         elif args.command == "tfvars":
-            tfvars(args.out, args.account, args.owner, args.package)
+            tfvars(args.out, args.account, args.owner, args.package, args.web)
         elif args.command == "manifest":
             data = manifest(
                 args.kind,
@@ -622,6 +698,7 @@ def main(argv: list[str] | None = None) -> int:
                 sha256(args.summary),
                 environ,
                 now,
+                args.web_manifest,
             )
             print(json.dumps(data, indent=1))
         elif args.command == "verify":
@@ -634,6 +711,7 @@ def main(argv: list[str] | None = None) -> int:
                     args.summary,
                     environ,
                     now,
+                    args.web_manifest,
                 )
             )
         elif args.command == "summarize":

@@ -71,7 +71,7 @@ def test_preflight_blocks_insufficient_unreserved_concurrency() -> None:
 
 def test_tfvars_are_private_and_derive_boundary(tmp_path: Path) -> None:
     out = tmp_path / "lab.tfvars.json"
-    pipeline.tfvars(out, ACCOUNT, "owner", tmp_path / "handlers.zip")
+    pipeline.tfvars(out, ACCOUNT, "owner", tmp_path / "handlers.zip", tmp_path / "web")
     assert out.stat().st_mode & 0o777 == 0o600
     values = json.loads(out.read_text())
     assert (
@@ -79,7 +79,9 @@ def test_tfvars_are_private_and_derive_boundary(tmp_path: Path) -> None:
         == f"arn:aws:iam::{ACCOUNT}:policy/ecel/ecel-aws-001-workload-boundary"
     )
     with pytest.raises(FileExistsError):
-        pipeline.tfvars(out, ACCOUNT, "owner", tmp_path / "handlers.zip")
+        pipeline.tfvars(
+            out, ACCOUNT, "owner", tmp_path / "handlers.zip", tmp_path / "web"
+        )
 
 
 def test_session_env_masks_and_never_prints_secrets(tmp_path: Path) -> None:
@@ -103,6 +105,15 @@ def test_session_env_masks_and_never_prints_secrets(tmp_path: Path) -> None:
         pipeline.session_env(assumed, github_env)
 
 
+def web_manifest(plan: Path) -> Path:
+    return plan.with_name("web-manifest.json")
+
+
+def verify(record: Any, kind: str, plan: Path, *rest: Any) -> str:
+    web = web_manifest(plan) if kind == "apply" else None
+    return pipeline.verify(record, kind, plan, *rest, web_manifest=web)
+
+
 def bundle(tmp_path: Path) -> tuple[Path, Path, Path, dict[str, object]]:
     plan, package, summary = (
         tmp_path / "tfplan",
@@ -112,6 +123,7 @@ def bundle(tmp_path: Path) -> tuple[Path, Path, Path, dict[str, object]]:
     plan.write_bytes(b"plan")
     package.write_bytes(b"zip")
     summary.write_text("summary")
+    web_manifest(plan).write_text("{}")
     record = pipeline.manifest(
         "apply",
         plan,
@@ -119,13 +131,14 @@ def bundle(tmp_path: Path) -> tuple[Path, Path, Path, dict[str, object]]:
         pipeline.sha256(summary),
         ENV,
         NOW,
+        web_manifest(plan),
     )
     return plan, package, summary, record
 
 
 def test_apply_accepts_only_the_reviewed_plan_of_this_run(tmp_path: Path) -> None:
     plan, package, summary, record = bundle(tmp_path)
-    assert pipeline.verify(
+    assert verify(
         record, "apply", plan, package, summary, ENV, NOW + timedelta(minutes=30)
     ).startswith("PASS")
     tampered = [
@@ -146,27 +159,31 @@ def test_apply_accepts_only_the_reviewed_plan_of_this_run(tmp_path: Path) -> Non
     ]
     for environ, now, kind in tampered:
         with pytest.raises(pipeline.Refused):
-            pipeline.verify(record, kind, plan, package, summary, environ, now)
+            verify(record, kind, plan, package, summary, environ, now)
     summary.write_text("resumo diferente do aprovado")
     with pytest.raises(pipeline.Refused, match="summary_sha256"):
-        pipeline.verify(record, "apply", plan, package, summary, ENV, NOW)
+        verify(record, "apply", plan, package, summary, ENV, NOW)
     summary.write_text("summary")
+    web_manifest(plan).write_text('{"files": {}}')
+    with pytest.raises(pipeline.Refused, match="web_manifest_sha256"):
+        verify(record, "apply", plan, package, summary, ENV, NOW)
+    with pytest.raises(pipeline.Refused, match="frontend"):
+        pipeline.verify(record, "apply", plan, package, summary, ENV, NOW)
+    web_manifest(plan).write_text("{}")
     plan.write_bytes(b"other plan")
     with pytest.raises(pipeline.Refused, match="plan_sha256"):
-        pipeline.verify(record, "apply", plan, package, summary, ENV, NOW)
+        verify(record, "apply", plan, package, summary, ENV, NOW)
 
 
 def test_manifest_has_no_execution_window(tmp_path: Path) -> None:
     """On-Demand Lifecycle: só a validade de 4 h do plan limita o apply; não há starts_at nem expiração do LAB."""
     plan, package, summary, record = bundle(tmp_path)
-    assert record["schema"] == 2 and "starts_at" not in record
-    assert pipeline.verify(
+    assert record["schema"] == 3 and "starts_at" not in record
+    assert verify(
         record, "apply", plan, package, summary, ENV, NOW + timedelta(hours=4)
     ).startswith("PASS")
     with pytest.raises(pipeline.Refused, match="schema|tipo"):
-        pipeline.verify(
-            record | {"schema": 1}, "apply", plan, package, summary, ENV, NOW
-        )
+        verify(record | {"schema": 2}, "apply", plan, package, summary, ENV, NOW)
 
 
 def test_summary_has_no_values_and_enforces_plan_kind() -> None:
@@ -286,6 +303,27 @@ def test_summary_shows_trust_and_boundary_without_account_id() -> None:
             )
 
 
+def test_web_role_and_backend_roles_never_swap_boundaries() -> None:
+    policy = "arn:aws:iam::123456789012:policy/ecel/ecel-aws-001-"
+    for address, name, boundary, accepted in (
+        ("aws_iam_role.web_user", "ecel-aws-001-lab-web-user", "web", True),
+        ("aws_iam_role.web_user", "ecel-aws-001-lab-web-user", "workload", False),
+        ("aws_iam_role.web_user", "ecel-aws-001-lab-query", "web", False),
+        ('aws_iam_role.function["query"]', "ecel-aws-001-lab-query", "web", False),
+        ("aws_iam_role.other", "ecel-aws-001-lab-web-user", "web", False),
+    ):
+        role: Any = role_change(["create"], f"{policy}{boundary}-boundary")
+        role["address"] = address
+        role["change"]["after"]["name"] = name
+        if accepted:
+            assert "web-boundary" in pipeline.summarize(
+                {"resource_changes": [role]}, "apply"
+            )
+        else:
+            with pytest.raises(pipeline.Refused):
+                pipeline.summarize({"resource_changes": [role]}, "apply")
+
+
 ACCOUNT = "123456789012"
 ESM_UUID = "861e0d5a-da25-4e79-956b-65693d976dff"
 ESM = f"arn:aws:lambda:us-east-1:{ACCOUNT}:event-source-mapping:{ESM_UUID}"
@@ -357,6 +395,34 @@ def test_reconcile_tagging_lag_converges_after_native_not_found() -> None:
     ]  # type: ignore[attr-defined]
     assert result["history"][0]["native"] == {ESM.replace(ACCOUNT, "***"): "absent"}
     assert ACCOUNT not in json.dumps(result)
+
+
+@pytest.mark.parametrize(
+    ("arn", "error"),
+    [
+        (f"arn:aws:cloudfront::{ACCOUNT}:distribution/E1ABC", "NoSuchDistribution"),
+        (
+            f"arn:aws:cognito-idp:us-east-1:{ACCOUNT}:userpool/us-east-1_aBc",
+            "ResourceNotFoundException",
+        ),
+        (
+            f"arn:aws:cognito-identity:us-east-1:{ACCOUNT}:identitypool/us-east-1:{ESM_UUID}",
+            "ResourceNotFoundException",
+        ),
+        (f"arn:aws:s3:::ecel-aws-001-lab-web-{ACCOUNT}", "NoSuchBucket"),
+    ],
+)
+def test_reconcile_frontend_needs_the_native_not_found(arn: str, error: str) -> None:
+    for code, stderr, verdict in (
+        (254, f"An error occurred ({error}) when calling", "PASS"),
+        (254, "An error occurred (AccessDenied) when calling", "FAIL"),
+        (0, "", "FAIL"),
+    ):
+        clock = Clock()
+        result = pipeline.reconcile(
+            _inventory([arn], []), _probe(code, stderr), clock, clock.sleep
+        )
+        assert result["verdict"] == verdict, stderr
 
 
 def test_reconcile_persistent_mapping_fails_without_retry() -> None:

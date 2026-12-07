@@ -1,16 +1,26 @@
 # Quality Gates do Golden Path, chamados por ci.yml, deploy.yml e cleanup.yml no mesmo commit (referência local).
-# Sem credenciais cloud, sem id-token, sem secrets, sem cache e sem artifacts: a evidência fica no job summary.
+# Sem credenciais cloud, sem id-token, sem secrets e sem cache. Único artifact: o frontend compilado, para o Deploy.
 # TFLint e Trivy ficam BLOCKED (nunca executados) sem aceite remoto vigente; secrets fica DEFERRED (RS-003).
 # DEFERRED nunca conta como PASS, e BLOCKED reprova o job.
 name: Quality Gates
 on:
   workflow_call:
+    outputs:
+      web_artifact_id:
+        description: Artifact do frontend desta execução.
+        value: ${{ jobs.quality.outputs.web_artifact_id }}
+      web_sha256:
+        description: SHA-256 do manifest do frontend.
+        value: ${{ jobs.quality.outputs.web_sha256 }}
 permissions:
   contents: read
 jobs:
   quality:
     runs-on: ubuntu-26.04
     timeout-minutes: 25
+    outputs:
+      web_artifact_id: ${{ steps.artifact.outputs.artifact-id }}
+      web_sha256: ${{ steps.web.outputs.sha256 }}
     permissions:
       contents: read
     defaults:
@@ -44,6 +54,27 @@ jobs:
           "$TOOLCHAIN/bin/terraform" -chdir=terraform/environments/lab providers mirror -platform=linux_amd64 "$PROVIDER_MIRROR"
       - name: Quality Gates (fail-closed)
         run: make quality TOOLCHAIN="$TOOLCHAIN" PROVIDER_MIRROR="$PROVIDER_MIRROR" QUALITY_EVIDENCE="$QUALITY_EVIDENCE"
+      - id: web
+        name: Frontend (Bun fixado por SHA-256, sem scripts de instalação)
+        env:
+          BUN_SHA256: bf8ccbfb2b0b80159e0f9a6d15c55317add8077534dbc6130a3edb52fccb395c
+        run: |
+          curl -fsSL --proto =https --tlsv1.2 -o "$RUNNER_TEMP/bun.zip" https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-linux-x64.zip
+          echo "$BUN_SHA256  $RUNNER_TEMP/bun.zip" | sha256sum -c --quiet
+          unzip -q "$RUNNER_TEMP/bun.zip" -d "$RUNNER_TEMP"
+          make web BUN="$RUNNER_TEMP/bun-linux-x64/bun"
+          sha=$(python3 -B scripts/frontend.py pack --dist web/dist --out "$RUNNER_TEMP/web-artifact")
+          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
+          { echo "### Frontend"; echo "Manifest SHA-256 \`$sha\`"; echo '```json'; cat "$RUNNER_TEMP/web-artifact/web-manifest.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      # O Cleanup não publica frontend e não depende do armazenamento de artifacts.
+      - id: artifact
+        if: ${{ github.workflow != 'Cleanup' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/web-artifact
+          if-no-files-found: error
+          retention-days: 1
       - name: Evidence summary
         if: ${{ always() }}
         run: |

@@ -66,7 +66,8 @@ jobs:
           bundle="$ECEL_WORK/bundle"; mkdir -m 700 "$bundle"
           python3 -B scripts/package.py && cp local/handlers.zip "$bundle/handlers.zip"
           python3 -B scripts/pipeline.py tfvars --out "$ECEL_WORK/lab.tfvars.json" --account "$ACCOUNT_ID" \
-            --owner "$LAB_OWNER" --package "$bundle/handlers.zip"
+            --owner "$LAB_OWNER" --package "$bundle/handlers.zip" --web "$PWD/$LAB_DIR/tests/web"
+          # O destroy só avalia a configuração: os arquivos de teste bastam e o frontend publicado não é lido.
           terraform -chdir="$LAB_DIR" plan -destroy -lock=true -var-file="$ECEL_WORK/lab.tfvars.json" -out="$bundle/tfplan" \
             > "$ECEL_WORK/plan.log" 2>&1 || { tail -n 30 "$ECEL_WORK/plan.log"; exit 1; }
           terraform -chdir="$LAB_DIR" show -json "$bundle/tfplan" \
@@ -92,6 +93,7 @@ jobs:
   destroy:
     needs: destroy-plan
     runs-on: ubuntu-26.04
+    # Desabilitar e excluir a distribuição CloudFront costuma levar de 5 a 15 min, dentro deste prazo.
     timeout-minutes: 30
     environment: lab-cleanup
     permissions:

@@ -13,9 +13,9 @@ test:
 	PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 "$(BIN)/pytest" -q
 
 quality-python:
-	"$(BIN)/ruff" format --check src tests scripts/package.py scripts/terraform_offline.py scripts/quality_lab.py scripts/pipeline.py scripts/remote_scanner_guard.py
-	"$(BIN)/ruff" check src tests scripts/package.py scripts/terraform_offline.py scripts/quality_lab.py scripts/pipeline.py scripts/remote_scanner_guard.py
-	"$(BIN)/mypy" src scripts/package.py scripts/terraform_offline.py scripts/pipeline.py scripts/remote_scanner_guard.py
+	"$(BIN)/ruff" format --check src tests scripts/package.py scripts/terraform_offline.py scripts/quality_lab.py scripts/pipeline.py scripts/frontend.py scripts/remote_scanner_guard.py
+	"$(BIN)/ruff" check src tests scripts/package.py scripts/terraform_offline.py scripts/quality_lab.py scripts/pipeline.py scripts/frontend.py scripts/remote_scanner_guard.py
+	"$(BIN)/mypy" src scripts/package.py scripts/terraform_offline.py scripts/pipeline.py scripts/frontend.py scripts/remote_scanner_guard.py
 	$(MAKE) test
 	UV_OFFLINE=1 UV_CACHE_DIR="$(CURDIR)/local/cache/uv" "$(BIN)/uv" lock --check --offline --no-python-downloads --python "$(TOOLCHAIN)/runtime/cpython-3.13.18-linux-x86_64-gnu/bin/python3.13"
 
@@ -36,3 +36,9 @@ quality: verify-toolchain repository-check quality-python terraform-offline qual
 
 quality-iac:
 	python3 -B scripts/quality_lab.py --toolchain "$(TOOLCHAIN)" $(if $(RS001_RECORD),--acceptance "$(RS001_RECORD)") --evidence "$(QUALITY_EVIDENCE)"
+
+# Frontend: lockfile congelado, advisories, tipos, testes e build. Roda sem credenciais cloud.
+BUN ?= bun
+.PHONY: web
+web:
+	cd web && "$(BUN)" install --frozen-lockfile --ignore-scripts && "$(BUN)" audit && "$(BUN)" run check && "$(BUN)" test && "$(BUN)" run build
