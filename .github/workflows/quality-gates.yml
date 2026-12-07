@@ -44,6 +44,14 @@ jobs:
           "$TOOLCHAIN/bin/terraform" -chdir=terraform/environments/lab providers mirror -platform=linux_amd64 "$PROVIDER_MIRROR"
       - name: Quality Gates (fail-closed)
         run: make quality TOOLCHAIN="$TOOLCHAIN" PROVIDER_MIRROR="$PROVIDER_MIRROR" QUALITY_EVIDENCE="$QUALITY_EVIDENCE"
+      - name: Frontend (Bun fixado por SHA-256, sem scripts de instalação)
+        env:
+          BUN_SHA256: bf8ccbfb2b0b80159e0f9a6d15c55317add8077534dbc6130a3edb52fccb395c
+        run: |
+          curl -fsSL --proto =https --tlsv1.2 -o "$RUNNER_TEMP/bun.zip" https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-linux-x64.zip
+          echo "$BUN_SHA256  $RUNNER_TEMP/bun.zip" | sha256sum -c --quiet
+          unzip -q "$RUNNER_TEMP/bun.zip" -d "$RUNNER_TEMP"
+          make web BUN="$RUNNER_TEMP/bun-linux-x64/bun"
       - name: Evidence summary
         if: ${{ always() }}
         run: |

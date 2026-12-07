@@ -36,3 +36,9 @@ quality: verify-toolchain repository-check quality-python terraform-offline qual
 
 quality-iac:
 	python3 -B scripts/quality_lab.py --toolchain "$(TOOLCHAIN)" $(if $(RS001_RECORD),--acceptance "$(RS001_RECORD)") --evidence "$(QUALITY_EVIDENCE)"
+
+# Frontend: lockfile congelado, advisories, tipos, testes e build. Roda sem credenciais cloud.
+BUN ?= bun
+.PHONY: web
+web:
+	cd web && "$(BUN)" install --frozen-lockfile --ignore-scripts && "$(BUN)" audit && "$(BUN)" run check && "$(BUN)" test && "$(BUN)" run build

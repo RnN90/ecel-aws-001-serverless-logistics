@@ -10,6 +10,11 @@ module "api" {
   source_account          = var.account_id
   throttling_rate_limit   = 5
   throttling_burst_limit  = 10
+  cors = {
+    allow_origins = [local.web_origin]
+    allow_methods = ["GET", "POST"]
+    allow_headers = ["authorization", "content-type", "x-amz-date", "x-amz-security-token"]
+  }
 }
 # Rotas de consulta da mesma HTTP API, compostas no root. Mesmo stage, throttling e access log do módulo.
 resource "aws_apigatewayv2_integration" "query" {

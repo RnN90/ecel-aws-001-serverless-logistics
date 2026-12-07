@@ -26,3 +26,7 @@ variable "package_path" {
   type        = string
   description = "ZIP local reprodutível dos handlers."
 }
+variable "web_path" {
+  type        = string
+  description = "Diretório do build do frontend (web/dist), gerado sem credenciais cloud."
+}
