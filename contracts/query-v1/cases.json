@@ -1,0 +1,411 @@
+[
+  {
+    "name": "created",
+    "shipment_id": "shipment-001",
+    "deliver": [
+      "example.json"
+    ],
+    "database": true,
+    "expect": {
+      "http": 200,
+      "body": {
+        "schema_version": 1,
+        "shipment_id": "shipment-001",
+        "status": "CREATED",
+        "sequence": 1
+      }
+    }
+  },
+  {
+    "name": "in_transit",
+    "shipment_id": "shipment-001",
+    "deliver": [
+      "example.json",
+      "in-transit.json"
+    ],
+    "database": true,
+    "expect": {
+      "http": 200,
+      "body": {
+        "schema_version": 1,
+        "shipment_id": "shipment-001",
+        "status": "IN_TRANSIT",
+        "sequence": 2
+      }
+    }
+  },
+  {
+    "name": "delivered",
+    "shipment_id": "shipment-001",
+    "deliver": [
+      "example.json",
+      "in-transit.json",
+      "delivered.json"
+    ],
+    "database": true,
+    "expect": {
+      "http": 200,
+      "body": {
+        "schema_version": 1,
+        "shipment_id": "shipment-001",
+        "status": "DELIVERED",
+        "sequence": 3
+      }
+    }
+  },
+  {
+    "name": "duplicates_do_not_advance",
+    "shipment_id": "shipment-001",
+    "deliver": [
+      "example.json",
+      "example.json",
+      "in-transit.json",
+      "in-transit.json",
+      "example.json"
+    ],
+    "database": true,
+    "expect": {
+      "http": 200,
+      "body": {
+        "schema_version": 1,
+        "shipment_id": "shipment-001",
+        "status": "IN_TRANSIT",
+        "sequence": 2
+      }
+    }
+  },
+  {
+    "name": "out_of_order_waits_for_retry",
+    "shipment_id": "shipment-001",
+    "deliver": [
+      "delivered.json",
+      "in-transit.json",
+      "example.json"
+    ],
+    "database": true,
+    "expect": {
+      "http": 200,
+      "body": {
+        "schema_version": 1,
+        "shipment_id": "shipment-001",
+        "status": "CREATED",
+        "sequence": 1
+      }
+    }
+  },
+  {
+    "name": "out_of_order_after_retry",
+    "shipment_id": "shipment-001",
+    "deliver": [
+      "delivered.json",
+      "in-transit.json",
+      "example.json",
+      "delivered.json",
+      "in-transit.json",
+      "delivered.json"
+    ],
+    "database": true,
+    "expect": {
+      "http": 200,
+      "body": {
+        "schema_version": 1,
+        "shipment_id": "shipment-001",
+        "status": "DELIVERED",
+        "sequence": 3
+      }
+    }
+  },
+  {
+    "name": "accepted_but_not_processed",
+    "shipment_id": "shipment-001",
+    "database": true,
+    "expect": {
+      "http": 404,
+      "body": {
+        "error": "shipment_not_found"
+      }
+    }
+  },
+  {
+    "name": "unknown_shipment",
+    "shipment_id": "shipment-999",
+    "deliver": [
+      "example.json"
+    ],
+    "database": true,
+    "expect": {
+      "http": 404,
+      "body": {
+        "error": "shipment_not_found"
+      }
+    }
+  },
+  {
+    "name": "identifier_is_case_sensitive",
+    "shipment_id": "Shipment-001",
+    "deliver": [
+      "example.json"
+    ],
+    "database": true,
+    "expect": {
+      "http": 404,
+      "body": {
+        "error": "shipment_not_found"
+      }
+    }
+  },
+  {
+    "name": "longest_identifier",
+    "shipment_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "database": true,
+    "expect": {
+      "http": 404,
+      "body": {
+        "error": "shipment_not_found"
+      }
+    }
+  },
+  {
+    "name": "invalid_empty",
+    "shipment_id": "",
+    "deliver": [
+      "example.json"
+    ],
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_shipment_id"
+      }
+    }
+  },
+  {
+    "name": "invalid_too_long",
+    "shipment_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "deliver": [
+      "example.json"
+    ],
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_shipment_id"
+      }
+    }
+  },
+  {
+    "name": "invalid_leading_hyphen",
+    "shipment_id": "-shipment",
+    "deliver": [
+      "example.json"
+    ],
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_shipment_id"
+      }
+    }
+  },
+  {
+    "name": "invalid_space",
+    "shipment_id": "shipment 001",
+    "deliver": [
+      "example.json"
+    ],
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_shipment_id"
+      }
+    }
+  },
+  {
+    "name": "invalid_slash",
+    "shipment_id": "shipment/001",
+    "deliver": [
+      "example.json"
+    ],
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_shipment_id"
+      }
+    }
+  },
+  {
+    "name": "invalid_receipt_key",
+    "shipment_id": "event#evt-001",
+    "deliver": [
+      "example.json"
+    ],
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_shipment_id"
+      }
+    }
+  },
+  {
+    "name": "invalid_non_ascii",
+    "shipment_id": "remessa-é",
+    "deliver": [
+      "example.json"
+    ],
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_shipment_id"
+      }
+    }
+  },
+  {
+    "name": "invalid_trailing_newline",
+    "shipment_id": "shipment-001\n",
+    "deliver": [
+      "example.json"
+    ],
+    "database": false,
+    "expect": {
+      "http": 400,
+      "body": {
+        "error": "invalid_shipment_id"
+      }
+    }
+  },
+  {
+    "name": "database_timeout",
+    "shipment_id": "shipment-001",
+    "deliver": [
+      "example.json"
+    ],
+    "failure": "timeout",
+    "database": true,
+    "expect": {
+      "http": 503,
+      "body": {
+        "error": "unavailable"
+      }
+    }
+  },
+  {
+    "name": "database_throttled",
+    "shipment_id": "shipment-001",
+    "deliver": [
+      "example.json"
+    ],
+    "failure": "throttled",
+    "database": true,
+    "expect": {
+      "http": 503,
+      "body": {
+        "error": "unavailable"
+      }
+    }
+  },
+  {
+    "name": "database_access_denied",
+    "shipment_id": "shipment-001",
+    "deliver": [
+      "example.json"
+    ],
+    "failure": "access_denied",
+    "database": true,
+    "expect": {
+      "http": 503,
+      "body": {
+        "error": "unavailable"
+      }
+    }
+  },
+  {
+    "name": "invalid_projection_empty",
+    "shipment_id": "shipment-001",
+    "stored": {},
+    "database": true,
+    "expect": {
+      "http": 503,
+      "body": {
+        "error": "unavailable"
+      }
+    }
+  },
+  {
+    "name": "invalid_projection_unknown_sequence",
+    "shipment_id": "shipment-001",
+    "stored": {
+      "sequence": 4,
+      "status": "DELIVERED"
+    },
+    "database": true,
+    "expect": {
+      "http": 503,
+      "body": {
+        "error": "unavailable"
+      }
+    }
+  },
+  {
+    "name": "invalid_projection_zero_sequence",
+    "shipment_id": "shipment-001",
+    "stored": {
+      "sequence": 0,
+      "status": "DELIVERED"
+    },
+    "database": true,
+    "expect": {
+      "http": 503,
+      "body": {
+        "error": "unavailable"
+      }
+    }
+  },
+  {
+    "name": "invalid_projection_mismatched_status",
+    "shipment_id": "shipment-001",
+    "stored": {
+      "sequence": 1,
+      "status": "DELIVERED"
+    },
+    "database": true,
+    "expect": {
+      "http": 503,
+      "body": {
+        "error": "unavailable"
+      }
+    }
+  },
+  {
+    "name": "invalid_projection_text_sequence",
+    "shipment_id": "shipment-001",
+    "stored": {
+      "sequence": "1",
+      "status": "CREATED"
+    },
+    "database": true,
+    "expect": {
+      "http": 503,
+      "body": {
+        "error": "unavailable"
+      }
+    }
+  },
+  {
+    "name": "invalid_projection_missing_status",
+    "shipment_id": "shipment-001",
+    "stored": {
+      "sequence": 1
+    },
+    "database": true,
+    "expect": {
+      "http": 503,
+      "body": {
+        "error": "unavailable"
+      }
+    }
+  }
+]

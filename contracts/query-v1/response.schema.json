@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Consulta de remessa v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "shipment_id", "status", "sequence"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "shipment_id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" },
+    "status": { "enum": ["CREATED", "IN_TRANSIT", "DELIVERED"] },
+    "sequence": { "type": "integer", "minimum": 1, "maximum": 3 }
+  },
+  "oneOf": [
+    { "properties": { "sequence": { "const": 1 }, "status": { "const": "CREATED" } } },
+    { "properties": { "sequence": { "const": 2 }, "status": { "const": "IN_TRANSIT" } } },
+    { "properties": { "sequence": { "const": 3 }, "status": { "const": "DELIVERED" } } }
+  ]
+}

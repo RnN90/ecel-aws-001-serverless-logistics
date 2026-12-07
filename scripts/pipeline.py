@@ -24,8 +24,8 @@ BACKEND_KEY = "labs/aws-001/lab/terraform.tfstate"
 TERRAFORM_VERSION = "1.15.8"
 REGION = "us-east-1"
 AUDIENCE = "sts.amazonaws.com"
-# P1: as duas funções reservam 2 execuções cada; margem mínima conservadora de concorrência não reservada.
-RESERVED_BY_LAB = 4
+# P1: as três funções reservam 2 execuções cada; margem mínima conservadora de concorrência não reservada.
+RESERVED_BY_LAB = 6
 MINIMUM_UNRESERVED = 100
 # Um plan aprovado expira: depois disso, novo plan e nova revisão (sem reaproveitar o antigo).
 MAX_PLAN_AGE = timedelta(hours=4)

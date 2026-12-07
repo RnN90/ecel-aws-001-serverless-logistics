@@ -7,6 +7,7 @@ from functools import lru_cache
 from typing import Any
 
 from contract import STATUSES, ShipmentEvent, unique_fields
+from query import HEADERS, PROJECTION, respond
 
 
 @lru_cache
@@ -141,3 +142,44 @@ def consume(batch: dict[str, Any], context: Any) -> dict[str, Any]:
             log("record_failed", event)
             failures.append({"itemIdentifier": record["messageId"]})
     return {"batchItemFailures": failures}
+
+
+@lru_cache
+def query_database() -> Any:
+    """Duas tentativas de até 2 s, mais o backoff, cabem no timeout de 10 s e deixam margem para o 503."""
+    import boto3
+    from botocore.config import Config
+
+    return boto3.client(
+        "dynamodb",
+        config=Config(
+            connect_timeout=1,
+            read_timeout=1,
+            retries={"mode": "standard", "total_max_attempts": 2},
+        ),
+    )
+
+
+def read_projection(shipment_id: str) -> dict[str, Any] | None:
+    item = (
+        query_database()
+        .get_item(
+            TableName=os.environ["TABLE_NAME"],
+            Key={"pk": {"S": shipment_id}, "sk": {"S": PROJECTION}},
+            ConsistentRead=True,
+            ProjectionExpression="#seq, #status",
+            ExpressionAttributeNames={"#seq": "sequence", "#status": "status"},
+        )
+        .get("Item")
+    )
+    if item is None:
+        return None
+    return {"sequence": int(item["sequence"]["N"]), "status": item["status"]["S"]}
+
+
+def query(request: dict[str, Any], context: Any) -> dict[str, Any]:
+    answer = respond(
+        (request.get("pathParameters") or {}).get("shipment_id"), read_projection
+    )
+    print(answer.log)
+    return {"statusCode": answer.status, "headers": HEADERS, "body": answer.body}

@@ -1,6 +1,6 @@
 # Root do LAB
 
-O deployment oficial acontece somente pelo GitHub Actions (`deploy.yml` e `cleanup.yml`, [ADR-002](../../../docs/decisions/002-pipeline-driven-deployment.md)), com o backend S3 da key fixa do LAB e o lock nativo. Não existe caminho local de apply ou destroy. O ZIP contém os dois módulos Python. O SDK boto3 é o fornecido pelo runtime Lambda; a compatibilidade do runtime gerenciado será verificada no primeiro deployment.
+O deployment oficial acontece somente pelo GitHub Actions (`deploy.yml` e `cleanup.yml`, [ADR-002](../../../docs/decisions/002-pipeline-driven-deployment.md)), com o backend S3 da key fixa do LAB e o lock nativo. Não existe caminho local de apply ou destroy. O ZIP contém os três módulos Python. O SDK boto3 é o fornecido pelo runtime Lambda; a compatibilidade do runtime gerenciado será verificada no primeiro deployment.
 
 Os testes locais usam `init -backend=false` e provider mock. Não colocar arquivos de backend reais, tfvars privados, plans ou state neste repositório.
 
@@ -8,7 +8,7 @@ Os testes locais usam `init -backend=false` e provider mock. Não colocar arquiv
 
 O provider mock não verifica limites nem permissões da conta. A pipeline aplica os controles abaixo antes do apply:
 
-- **Concorrência da conta (P1):** as duas funções reservam 2 execuções cada. O job de plan consulta `lambda get-account-settings` e recusa a execução se a concorrência não reservada ficar abaixo de 100. Em contas novas com limite de 10, a reserva não cabe. A remoção de `reserved_concurrent_executions` exige decisão registrada no LAB e nunca acontece por retry após um apply parcial; os limites continuam no throttling da API (5 rps, burst 10) e no `maximum_concurrency = 2` do event source mapping. Nenhum aumento de quota é solicitado automaticamente.
+- **Concorrência da conta (P1):** as três funções reservam 2 execuções cada, 6 no total. O job de plan consulta `lambda get-account-settings` e recusa a execução se a concorrência não reservada ficar abaixo de 100. Em contas novas com limite de 10, a reserva não cabe. A remoção de `reserved_concurrent_executions` exige decisão registrada no LAB e nunca acontece por retry após um apply parcial; os limites continuam no throttling da API (5 rps, burst 10) e no `maximum_concurrency = 2` do event source mapping. Nenhum aumento de quota é solicitado automaticamente.
 - **Access logs do HTTP API:** a Deployment Role inclui as permissões de log delivery do CloudWatch Logs. A reconciliação do cleanup reporta log groups e resíduos por prefixo e por tag.
 - **Boundary:** `/ecel/ecel-aws-001-workload-boundary` é criada pelo root administrativo de federação, nunca pela identidade de deploy. O tfvars gerado na pipeline deriva o ARN da conta.
 - **State:** a key `labs/aws-001/lab/terraform.tfstate` nasce no S3, sem migração a partir de state local (ECEL-FND-019).
@@ -42,7 +42,10 @@ O provider mock não verifica limites nem permissões da conta. A pipeline aplic
 
 | Name | Type |
 | ---- | ---- |
+| [aws_apigatewayv2_integration.query](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/apigatewayv2_integration) | resource |
+| [aws_apigatewayv2_route.query](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/apigatewayv2_route) | resource |
 | [aws_lambda_event_source_mapping.work](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/lambda_event_source_mapping) | resource |
+| [aws_lambda_permission.query](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/lambda_permission) | resource |
 
 ## Inputs
 
@@ -58,4 +61,5 @@ O provider mock não verifica limites nem permissões da conta. A pipeline aplic
 | Name | Description |
 | ---- | ----------- |
 | <a name="output_endpoint"></a> [endpoint](#output\_endpoint) | URL da rota POST protegida por IAM. |
+| <a name="output_query_endpoint"></a> [query\_endpoint](#output\_query\_endpoint) | URL base da consulta GET protegida por IAM; acrescentar o shipment\_id. |
 <!-- END_TF_DOCS -->

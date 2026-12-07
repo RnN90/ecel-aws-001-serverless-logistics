@@ -37,7 +37,11 @@ flowchart LR
     Q --> C[Lambda consumidora]
     Q -. retry esgotado .-> D2[DLQ de processamento]
     C --> DB[(DynamoDB)]
+    API --> QRY[Lambda de consulta]
+    QRY -->|GetItem| DB
 ```
+
+A consulta `GET /shipments/{shipment_id}` lê essa projeção com identidade própria, somente leitura ([contrato de consulta](contracts/query-v1/README.md)).
 
 Veja o [contrato v1](contracts/v1/README.md), o [exemplo sintético](contracts/v1/example.json) e a [decisão do núcleo](docs/decisions/001-nucleo-serverless.md). Step Functions, SNS e Bedrock ficam como extensões futuras.
 
@@ -90,6 +94,19 @@ Fora dessas condições, os scanners ficam BLOCKED e nunca contam como PASS. O g
 ## Operação do LAB
 
 O owner dispara Deploy na `main` e revisa o plano antes da aprovação de `lab-deploy`. Use o endpoint do ciclo corrente no exercício autenticado e solicite Cleanup ao terminar. O orçamento da conta é USD 25/mês, o envelope aprovado é USD 1 por exercício e a retenção de logs é de 7 dias. A estimativa incremental de até USD 0,12 depende das premissas da [arquitetura](docs/ARCHITECTURE.md).
+
+### Teste funcional autenticado
+
+Com o LAB provisionado e a concessão temporária do exercício ativa (GET incluído), use os endpoints do ciclo corrente:
+
+```sh
+for event in example in-transit delivered; do
+  ecel-aws001-invoke "$API/shipment-events" "contracts/v1/$event.json"
+  ecel-aws001-invoke GET "$API/shipments/shipment-001"   # repetir com backoff até a sequence esperada
+done
+```
+
+`$API` é a URL do stage (`https://<api-id>.execute-api.us-east-1.amazonaws.com/lab`). O aceite exige `CREATED`, `IN_TRANSIT` e `DELIVERED`, nesta ordem, 404 para uma remessa inexistente e 400 para um identificador inválido. Repita o ciclo só com um `shipment_id` novo ou depois do Cleanup: os recibos persistem durante o exercício.
 
 ## Ecossistema ECEL
 
