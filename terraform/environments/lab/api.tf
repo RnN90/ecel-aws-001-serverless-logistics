@@ -11,7 +11,7 @@ module "api" {
   throttling_rate_limit   = 5
   throttling_burst_limit  = 10
 }
-# Segunda rota da mesma HTTP API, composta no root. Mesmo stage, throttling e access log do módulo.
+# Rotas de consulta da mesma HTTP API, compostas no root. Mesmo stage, throttling e access log do módulo.
 resource "aws_apigatewayv2_integration" "query" {
   api_id                 = module.api.api_id
   integration_type       = "AWS_PROXY"
@@ -24,12 +24,31 @@ resource "aws_apigatewayv2_route" "query" {
   authorization_type = "AWS_IAM"
   target             = "integrations/${aws_apigatewayv2_integration.query.id}"
 }
+resource "aws_apigatewayv2_route" "collection" {
+  for_each = {
+    history = "GET /shipments/{shipment_id}/events"
+    list    = "GET /shipments"
+  }
+  api_id             = module.api.api_id
+  route_key          = each.value
+  authorization_type = "AWS_IAM"
+  target             = "integrations/${aws_apigatewayv2_integration.query.id}"
+}
+# Cobre a consulta individual e o histórico: o curinga do source_arn também casa com a barra.
 resource "aws_lambda_permission" "query" {
   statement_id   = "ApiShipmentGet"
   action         = "lambda:InvokeFunction"
   function_name  = module.function["query"].function_name
   principal      = "apigateway.amazonaws.com"
   source_arn     = "${module.api.execution_arn}/lab/GET/shipments/*"
+  source_account = var.account_id
+}
+resource "aws_lambda_permission" "list" {
+  statement_id   = "ApiShipmentList"
+  action         = "lambda:InvokeFunction"
+  function_name  = module.function["query"].function_name
+  principal      = "apigateway.amazonaws.com"
+  source_arn     = "${module.api.execution_arn}/lab/GET/shipments"
   source_account = var.account_id
 }
 module "dlq_alarm" {

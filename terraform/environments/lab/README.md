@@ -1,6 +1,6 @@
 # Root do LAB
 
-O deployment oficial acontece somente pelo GitHub Actions (`deploy.yml` e `cleanup.yml`, [ADR-002](../../../docs/decisions/002-pipeline-driven-deployment.md)), com o backend S3 da key fixa do LAB e o lock nativo. Não existe caminho local de apply ou destroy. O ZIP contém os três módulos Python. O SDK boto3 é o fornecido pelo runtime Lambda; a compatibilidade do runtime gerenciado será verificada no primeiro deployment.
+O deployment oficial acontece somente pelo GitHub Actions (`deploy.yml` e `cleanup.yml`, [ADR-002](../../../docs/decisions/002-pipeline-driven-deployment.md)), com o backend S3 da key fixa do LAB e o lock nativo. Não existe caminho local de apply ou destroy. O ZIP contém os quatro módulos Python. O SDK boto3 é o fornecido pelo runtime Lambda; a compatibilidade do runtime gerenciado será verificada no primeiro deployment.
 
 Os testes locais usam `init -backend=false` e provider mock. Não colocar arquivos de backend reais, tfvars privados, plans ou state neste repositório.
 
@@ -36,15 +36,17 @@ O provider mock não verifica limites nem permissões da conta. A pipeline aplic
 | <a name="module_events"></a> [events](#module\_events) | git::https://github.com/RnN90/ecel-modules.git//modules/aws/eventbridge-sqs-route | 0b0aebb9c283b6ab96e11555a110efe64e91b83f |
 | <a name="module_function"></a> [function](#module\_function) | git::https://github.com/RnN90/ecel-modules.git//modules/aws/lambda-function | 0b0aebb9c283b6ab96e11555a110efe64e91b83f |
 | <a name="module_queue"></a> [queue](#module\_queue) | git::https://github.com/RnN90/ecel-modules.git//modules/aws/work-queue | 0b0aebb9c283b6ab96e11555a110efe64e91b83f |
-| <a name="module_table"></a> [table](#module\_table) | git::https://github.com/RnN90/ecel-modules.git//modules/aws/dynamodb-table | 0b0aebb9c283b6ab96e11555a110efe64e91b83f |
+| <a name="module_table"></a> [table](#module\_table) | git::https://github.com/RnN90/ecel-modules.git//modules/aws/dynamodb-table | a08183dee5b5ad29df8cf7bc056509d625e9e8b3 |
 
 ## Resources
 
 | Name | Type |
 | ---- | ---- |
 | [aws_apigatewayv2_integration.query](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/apigatewayv2_integration) | resource |
+| [aws_apigatewayv2_route.collection](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/apigatewayv2_route) | resource |
 | [aws_apigatewayv2_route.query](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/apigatewayv2_route) | resource |
 | [aws_lambda_event_source_mapping.work](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/lambda_event_source_mapping) | resource |
+| [aws_lambda_permission.list](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/lambda_permission) | resource |
 | [aws_lambda_permission.query](https://registry.terraform.io/providers/hashicorp/aws/6.73.0/docs/resources/lambda_permission) | resource |
 
 ## Inputs
@@ -61,5 +63,5 @@ O provider mock não verifica limites nem permissões da conta. A pipeline aplic
 | Name | Description |
 | ---- | ----------- |
 | <a name="output_endpoint"></a> [endpoint](#output\_endpoint) | URL da rota POST protegida por IAM. |
-| <a name="output_query_endpoint"></a> [query\_endpoint](#output\_query\_endpoint) | URL base da consulta GET protegida por IAM; acrescentar o shipment\_id. |
+| <a name="output_query_endpoint"></a> [query\_endpoint](#output\_query\_endpoint) | URL da listagem e base das consultas GET protegidas por IAM. |
 <!-- END_TF_DOCS -->

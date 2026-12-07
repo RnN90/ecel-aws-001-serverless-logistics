@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Histórico e listagem de remessas (Phase 02.2.3)
+
+- **Funcionalidade.** `GET /shipments/{shipment_id}/events` devolve os eventos aplicados, e `GET /shipments` lista as remessas com paginação. Contrato e casos de teste em `contracts/collections-v1`, idênticos aos do AZURE-001.
+- **Dados.** A consumidora grava cada evento aplicado na projeção, na mesma transação do recibo. Recibos e hashes não mudam. Não há migração: o LAB está vazio.
+- **Infraestrutura.** Índice esparso `shipments-by-id`, duas rotas e uma permissão de invocação: de 34 para 37 recursos. Só `module.table` passa ao ecel-modules v0.3.0.
+- **Segurança.** A role da consulta ganha `dynamodb:Query` só no índice. A workload boundary precisa liberar a mesma ação antes do Deploy. O handler recusa rotas desconhecidas.
+- **AWS001-QUERY-COLD-START.** `query` passa de 128 MB e 10 s para 256 MB e 15 s, com a mesma concorrência e os mesmos retries.
+- **Pipeline.** O aceite exige exatamente quatro rotas, todas com `AWS_IAM`, e 403 sem assinatura em cada uma.
+- **Preservado.** `contracts/v1`, `contracts/query-v1`, configuração de `ingest` e `consume`.
+
 ### Cold start da ingestão e da consumidora (AWS001-COLD-START)
 
 - **Correção.** `ingest` e `consume` passam de 128 MB e 5 s para 256 MB e 15 s. A visibilidade da fila, derivada pelo módulo, passa de 60 s para 90 s.

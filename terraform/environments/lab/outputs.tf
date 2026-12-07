@@ -3,6 +3,6 @@ output "endpoint" {
   value       = module.api.route_url
 }
 output "query_endpoint" {
-  description = "URL base da consulta GET protegida por IAM; acrescentar o shipment_id."
+  description = "URL da listagem e base das consultas GET protegidas por IAM."
   value       = "${trimsuffix(module.api.route_url, "/shipment-events")}/shipments"
 }

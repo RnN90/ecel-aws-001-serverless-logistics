@@ -38,10 +38,10 @@ flowchart LR
     Q -. retry esgotado .-> D2[DLQ de processamento]
     C --> DB[(DynamoDB)]
     API --> QRY[Lambda de consulta]
-    QRY -->|GetItem| DB
+    QRY -->|GetItem e Query no índice| DB
 ```
 
-A consulta `GET /shipments/{shipment_id}` lê essa projeção com identidade própria, somente leitura ([contrato de consulta](contracts/query-v1/README.md)).
+A consulta `GET /shipments/{shipment_id}` lê essa projeção com identidade própria, somente leitura ([contrato de consulta](contracts/query-v1/README.md)). `GET /shipments/{shipment_id}/events` devolve o histórico, e `GET /shipments`, a listagem paginada ([contrato de coleções](contracts/collections-v1/README.md)).
 
 Veja o [contrato v1](contracts/v1/README.md), o [exemplo sintético](contracts/v1/example.json) e a [decisão do núcleo](docs/decisions/001-nucleo-serverless.md). Step Functions, SNS e Bedrock ficam como extensões futuras.
 
@@ -68,7 +68,7 @@ make terraform-offline PROVIDER_MIRROR="$MIRROR_AWS_LOCAL"
 make quality-iac RS001_RECORD="$REGISTRO_LOCAL_APROVADO" QUALITY_EVIDENCE="$DIRETORIO_NOVO"
 ```
 
-Fila, tabela, roteamento EventBridge, funções, HTTP API e alarmes vêm do catálogo [ecel-modules](https://github.com/RnN90/ecel-modules) v0.2.0, fixados pelo SHA completo do commit do release. `make terraform-modules` os adquire com `terraform get`. As etapas seguintes conferem cada chamada `module` do HCL contra o manifest, o SHA do clone e o conteúdo de cada cópia, e não acessam a rede. O mirror offline deve conter o pacote linux_amd64 de hashicorp/aws 6.73.0 correspondente ao lock. O último comando valida a policy, documentação, segurança e lint no root e em cada módulo adquirido. Verifique os resultados brutos de cada gate, inclusive os bloqueados. O lock da aplicação não contém distribuições externas. O gate de advisories registra a ausência de cobertura do SDK gerenciado. O SDK boto3 é fornecido pelo runtime Lambda gerenciado; nos testes as chamadas passam por doubles. O pacote reprodutível em `local/handlers.zip` contém apenas código. O root aponta para a key remota do LAB, mas o executor local inicia com backend desativado, ambiente sem credenciais e dados temporários.
+Fila, tabela, roteamento EventBridge, funções, HTTP API e alarmes vêm do catálogo [ecel-modules](https://github.com/RnN90/ecel-modules) v0.2.0 (a tabela, do v0.3.0), fixados pelo SHA completo do commit do release. `make terraform-modules` os adquire com `terraform get`. As etapas seguintes conferem cada chamada `module` do HCL contra o manifest, o SHA do clone e o conteúdo de cada cópia, e não acessam a rede. O mirror offline deve conter o pacote linux_amd64 de hashicorp/aws 6.73.0 correspondente ao lock. O último comando valida a policy, documentação, segurança e lint no root e em cada módulo adquirido. Verifique os resultados brutos de cada gate, inclusive os bloqueados. O lock da aplicação não contém distribuições externas. O gate de advisories registra a ausência de cobertura do SDK gerenciado. O SDK boto3 é fornecido pelo runtime Lambda gerenciado; nos testes as chamadas passam por doubles. O pacote reprodutível em `local/handlers.zip` contém apenas código. O root aponta para a key remota do LAB, mas o executor local inicia com backend desativado, ambiente sem credenciais e dados temporários.
 
 ## CI/CD
 
@@ -104,6 +104,8 @@ for event in example in-transit delivered; do
   ecel-aws001-invoke "$API/shipment-events" "contracts/v1/$event.json"
   ecel-aws001-invoke GET "$API/shipments/shipment-001"   # repetir com backoff até a sequence esperada
 done
+ecel-aws001-invoke GET "$API/shipments/shipment-001/events"   # histórico
+ecel-aws001-invoke GET "$API/shipments?limit=2"               # listagem; continuar com &next_token=<valor devolvido>
 ```
 
 `$API` é a URL do stage (`https://<api-id>.execute-api.us-east-1.amazonaws.com/lab`). O aceite exige `CREATED`, `IN_TRANSIT` e `DELIVERED`, nesta ordem, 404 para uma remessa inexistente e 400 para um identificador inválido. Repita o ciclo só com um `shipment_id` novo ou depois do Cleanup: os recibos persistem durante o exercício.

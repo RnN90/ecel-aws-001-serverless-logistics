@@ -181,12 +181,19 @@ jobs:
           done
           aws apigatewayv2 get-apis --query "length(Items[?Name=='ecel-aws-001-lab-api'])" --output text | grep -qx 1
           echo "Funções Active/Successful e HTTP API presentes." | tee -a "$GITHUB_STEP_SUMMARY"
-          # Sondas negativas: sem assinatura SigV4, as duas rotas respondem 403. Rota ausente responderia 404.
+          # Inventário exato: a concessão do exercício depende de não haver outra rota, $default ou greedy.
+          api=$(aws apigatewayv2 get-apis --query "Items[?Name=='ecel-aws-001-lab-api'].ApiId | [0]" --output text --no-cli-pager)
+          routes=$(aws apigatewayv2 get-routes --api-id "$api" --query 'Items[].[AuthorizationType, RouteKey]' --output text --no-cli-pager | tr '\t' ' ' | LC_ALL=C sort)
+          expected=$(printf 'AWS_IAM %s\n' 'GET /shipments' 'GET /shipments/{shipment_id}' 'GET /shipments/{shipment_id}/events' 'POST /shipment-events')
+          [[ "$routes" == "$expected" ]] || { echo "::error title=Aceite HTTP API::Inventário de rotas diferente das quatro operações com AWS_IAM."; exit 3; }
+          echo "Quatro rotas, todas com AWS_IAM." | tee -a "$GITHUB_STEP_SUMMARY"
+          # Sondas negativas: sem assinatura SigV4, as quatro rotas respondem 403. Rota ausente responderia 404.
           status() { curl -sS -o /dev/null -w '%{http_code}' --proto =https --max-time 20 "$@" || true; }
           post=$(status -X POST -H 'Content-Type: application/json' --data '{}' "$(terraform -chdir="$LAB_DIR" output -raw endpoint)")
-          get=$(status "$(terraform -chdir="$LAB_DIR" output -raw query_endpoint)/acceptance-probe")
-          echo "Sem assinatura: POST $post, GET $get (esperado 403 nas duas rotas)." | tee -a "$GITHUB_STEP_SUMMARY"
-          [[ "$post" == 403 && "$get" == 403 ]] || { echo "::error title=Aceite HTTP API::Rota sem exigência de IAM ou ausente."; exit 3; }
+          base=$(terraform -chdir="$LAB_DIR" output -raw query_endpoint)
+          get=$(status "$base/acceptance-probe"); history=$(status "$base/acceptance-probe/events"); list=$(status "$base")
+          echo "Sem assinatura: POST $post, GET $get, histórico $history, listagem $list (esperado 403 nas quatro rotas)." | tee -a "$GITHUB_STEP_SUMMARY"
+          [[ "$post $get $history $list" == "403 403 403 403" ]] || { echo "::error title=Aceite HTTP API::Rota sem exigência de IAM ou ausente."; exit 3; }
       - name: Lifecycle, custo e handoff
         run: |
           {

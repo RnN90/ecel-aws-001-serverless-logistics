@@ -9,6 +9,7 @@ from test_handlers import MemoryTable, record
 import handlers
 
 CONTRACTS = Path(__file__).parents[1] / "contracts"
+ROUTE = "GET /shipments/{shipment_id}"
 CASES = json.loads((CONTRACTS / "query-v1/cases.json").read_text())
 
 
@@ -57,7 +58,8 @@ def test_shared_contract(case, monkeypatch, capsys):
     capsys.readouterr()
 
     answer = handlers.query(
-        {"pathParameters": {"shipment_id": case["shipment_id"]}}, None
+        {"routeKey": ROUTE, "pathParameters": {"shipment_id": case["shipment_id"]}},
+        None,
     )
 
     assert answer["statusCode"] == case["expect"]["http"]
@@ -90,7 +92,7 @@ def test_async_processing_is_visible_to_the_client(monkeypatch):
     db = QueryTable()
     monkeypatch.setenv("TABLE_NAME", "shipments")
     monkeypatch.setattr(handlers, "query_database", lambda: db)
-    request = {"pathParameters": {"shipment_id": "shipment-001"}}
+    request = {"routeKey": ROUTE, "pathParameters": {"shipment_id": "shipment-001"}}
     seen = [handlers.query(request, None)]
     for name in ("example.json", "in-transit.json", "delivered.json"):
         deliver(db, [name], monkeypatch)
@@ -102,7 +104,11 @@ def test_async_processing_is_visible_to_the_client(monkeypatch):
 @pytest.mark.parametrize("request_", [{}, {"pathParameters": None}])
 def test_missing_path_parameter_is_invalid(request_, monkeypatch):
     monkeypatch.setattr(handlers, "query_database", pytest.fail)
-    assert handlers.query(request_, None)["statusCode"] == 400
+    assert handlers.query({"routeKey": ROUTE} | request_, None)["statusCode"] == 400
+
+
+# Acima do maior cold start medido a 128 MB (6,1 s, com a primeira chamada), em 07/12/2026.
+COLD_START = 7
 
 
 @pytest.mark.parametrize(
@@ -111,13 +117,12 @@ def test_missing_path_parameter_is_invalid(request_, monkeypatch):
         (
             handlers.query_database,
             "dynamodb",
-            "functions.tf",
-            "timeouts = { query = 10 }",
-            10,
-            4,
+            "main.tf",
+            "timeout = 15",
+            15,
+            COLD_START + handlers.PAGE_BUDGET,
         ),
-        # 7 s: acima do maior cold start medido a 128 MB (6,1 s, com a primeira chamada), em 07/12/2026.
-        (handlers.event_publisher, "events", "main.tf", "timeout = 15", 15, 7),
+        (handlers.event_publisher, "events", "main.tf", "timeout = 15", 15, COLD_START),
     ],
 )
 def test_sdk_budget_fits_the_function_timeout(

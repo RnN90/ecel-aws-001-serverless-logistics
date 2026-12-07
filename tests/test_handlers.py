@@ -23,6 +23,8 @@ class MemoryTable:
     def __init__(self):
         self.receipts = {}
         self.projections = {}
+        self.histories = {}
+        self.index = set()
 
     def transact_write_items(self, *, TransactItems):
         put, update = TransactItems[0]["Put"], TransactItems[1]["Update"]
@@ -31,16 +33,25 @@ class MemoryTable:
         key = shipment, item["sk"]["S"]
         assert put["ConditionExpression"] == "attribute_not_exists(pk)"
         assert update["Key"] == {"pk": item["pk"], "sk": {"S": "projection"}}
-        assert update["UpdateExpression"] == "SET #seq = :seq, #status = :status"
         assert update["ExpressionAttributeNames"] == {
             "#seq": "sequence",
             "#status": "status",
+            "#events": "events",
         }
         values = update["ExpressionAttributeValues"]
         current = self.projections.get(shipment)
         if update["ConditionExpression"] == "attribute_not_exists(pk)":
             allowed = current is None
+            assert update["UpdateExpression"] == (
+                "SET #seq = :seq, #status = :status, #events = :event, list_pk = :list"
+            )
+            assert values[":list"] == {"S": "shipments"}
         else:
+            assert update["UpdateExpression"] == (
+                "SET #seq = :seq, #status = :status, "
+                "#events = list_append(#events, :event)"
+            )
+            assert ":list" not in values
             assert (
                 update["ConditionExpression"]
                 == "#seq = :previous AND #status = :prior_status"
@@ -51,7 +62,10 @@ class MemoryTable:
             )
         if key in self.receipts or not allowed:
             raise Canceled
+        assert item.keys() == {"pk", "sk", "digest"}  # Recibos fora do índice.
         self.receipts[key] = item
+        self.index.add(shipment)
+        self.histories.setdefault(shipment, []).extend(values[":event"]["L"])
         self.projections[shipment] = int(values[":seq"]["N"]), values[":status"]["S"]
 
     def get_item(self, *, TableName, Key, ConsistentRead):
