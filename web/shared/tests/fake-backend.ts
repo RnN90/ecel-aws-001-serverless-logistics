@@ -17,7 +17,7 @@ export class FakeBackend implements Session {
   signIns = 0
   signOuts = 0
 
-  user = async () => this.name
+  user = async () => (this.name ? { id: `${this.name}-id`, name: this.name } : null)
   signIn = async () => void this.signIns++
   signOut = async () => void this.signOuts++
 

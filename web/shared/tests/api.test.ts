@@ -93,13 +93,20 @@ test('polling interrompe quando a sessão expira', async () => {
   expect(await kind(confirm(api, newEvent('a', 1), wait, () => clock))).toBe('session')
 })
 
-test('evento pendente é restaurado idêntico, isolado por LAB e validado', () => {
+test('evento pendente é restaurado idêntico, isolado por LAB, ciclo e usuário e validado', () => {
   const event = newEvent('a', 1)
-  const pending = new PendingEvents('aws-001')
+  const lab = { lab_id: 'aws-001', api_url: 'https://ciclo-1.example' }
+  const pending = new PendingEvents(lab, 'u1')
   pending.set(event)
-  expect(JSON.stringify(new PendingEvents('aws-001').get('a'))).toBe(JSON.stringify(event))
-  expect(new PendingEvents('azure-001').get('a')).toBeNull()
-  sessionStorage.setItem('ecel:aws-001:pending:b', JSON.stringify(event))
+  expect(JSON.stringify(new PendingEvents(lab, 'u1').get('a'))).toBe(JSON.stringify(event))
+  expect(new PendingEvents({ ...lab, lab_id: 'azure-001' }, 'u1').get('a')).toBeNull()
+  expect(new PendingEvents({ ...lab, api_url: 'https://ciclo-2.example' }, 'u1').get('a')).toBeNull()
+  expect(new PendingEvents(lab, 'u2').get('a')).toBeNull()
+  new PendingEvents(lab, 'u2').clearAll()
+  expect(sessionStorage.length).toBe(1)
+  const [key] = Object.keys(sessionStorage)
+  expect(sessionStorage.getItem(key!)).toBe(JSON.stringify(event))
+  sessionStorage.setItem(key!.replace(/a$/, 'b'), JSON.stringify(event))
   expect(pending.get('b')).toBeNull()
   pending.clearAll()
   expect(pending.get('a')).toBeNull()

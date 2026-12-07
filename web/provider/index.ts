@@ -73,8 +73,8 @@ async function createSession(config: Config): Promise<Session> {
   return {
     async user() {
       const { tokens } = await fetchAuthSession()
-      const name = tokens?.idToken?.payload['cognito:username']
-      return typeof name === 'string' ? name : null
+      const { sub, 'cognito:username': name } = tokens?.idToken?.payload ?? {}
+      return sub && typeof name === 'string' ? { id: sub, name } : null
     },
     async signIn() {
       // O Amplify recusa um novo login enquanto houver tokens locais, mesmo expirados.

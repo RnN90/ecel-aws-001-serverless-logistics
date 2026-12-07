@@ -38,13 +38,25 @@ test('sem sessão mostra o LAB e só a entrada, sem chamar a API', async () => {
 })
 
 test('sair encerra a sessão e descarta eventos pendentes', async () => {
-  const pending = new PendingEvents('aws-001')
+  const pending = new PendingEvents(config, 'aluno-id')
   pending.set(newEvent('a', 1))
   open()
   fireEvent.click(await button('Sair'))
   expect(backend.signOuts).toBe(1)
   expect(pending.get('a')).toBeNull()
   expect(await button('Entrar')).toBeTruthy()
+})
+
+test('outro usuário na mesma aba não vê nem reenvia o evento pendente', async () => {
+  backend.apply(newEvent('a', 1))
+  const other = new PendingEvents(config, 'outra-pessoa')
+  other.set(newEvent('a', 2))
+  open('#/shipments/a')
+  expect(await button('Registrar: Em trânsito')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /Reenviar/ })).toBeNull()
+  expect(backend.posts()).toHaveLength(0)
+  fireEvent.click(await button('Sair'))
+  expect(other.get('a')).not.toBeNull()
 })
 
 test('pagina para frente e para trás', async () => {

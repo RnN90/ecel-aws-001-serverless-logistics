@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { type Api, ApiError } from './api'
 import type { Config } from './config'
 import { isIdentifier, newEvent } from './contract'
-import type { Session } from './session'
+import type { Session, User } from './session'
 import { PendingEvents } from './submission'
 import { Alert, Button, Card } from './ui'
 import { DetailView } from './views/detail'
@@ -24,9 +24,9 @@ function useRoute(): string | null {
 }
 
 export function App({ config, session, api }: { config: Config; session: Session; api: Api }) {
-  const [user, setUser] = useState<string | null | undefined>(undefined)
+  const [user, setUser] = useState<User | null | undefined>(undefined)
   const [authError, setAuthError] = useState(false)
-  const pending = useMemo(() => new PendingEvents(config.lab_id), [config.lab_id])
+  const pending = useMemo(() => (user ? new PendingEvents(config, user.id) : null), [config, user])
   const fresh = useRef<string | null>(null)
   const id = useRoute()
 
@@ -42,7 +42,7 @@ export function App({ config, session, api }: { config: Config; session: Session
   }, [session])
 
   const signOut = () => {
-    pending.clearAll()
+    pending?.clearAll()
     setUser(null)
     session.signOut().catch(() => setAuthError(true))
   }
@@ -57,6 +57,7 @@ export function App({ config, session, api }: { config: Config; session: Session
   }
 
   async function create(shipmentId: string) {
+    if (!pending) return
     // Uma criação sem desfecho é retomada na tela da remessa, com o mesmo evento.
     if (!pending.get(shipmentId)) {
       // Evita mandar para a DLQ um CREATED que já se sabe repetido. A disputa real é detectada no histórico.
@@ -86,7 +87,7 @@ export function App({ config, session, api }: { config: Config; session: Session
         </div>
         {user && (
           <div className="flex min-w-0 items-center gap-3">
-            <span className="truncate text-sm text-muted">{user}</span>
+            <span className="truncate text-sm text-muted">{user.name}</span>
             <Button variant="outline" onClick={signOut}>
               Sair
             </Button>
@@ -105,10 +106,10 @@ export function App({ config, session, api }: { config: Config; session: Session
             <Button onClick={signIn}>Entrar</Button>
           </Card>
         )}
-        {user && id && (
+        {pending && id && (
           <DetailView key={id} api={api} id={id} pending={pending} fresh={fresh.current} onSignIn={signIn} />
         )}
-        {user && !id && (
+        {pending && !id && (
           <>
             <div className="grid gap-5 md:grid-cols-2">
               <IdentifierForm title="Buscar remessa" action="Buscar" onSubmit={search} onSignIn={signIn} />

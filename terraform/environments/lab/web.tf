@@ -9,6 +9,19 @@ locals {
     svg = "image/svg+xml"
   }
   cognito_domain = "${aws_cognito_user_pool_domain.web.domain}.auth.${local.profile.region}.amazoncognito.com"
+  # config.json público do frontend, sem segredo. O Acceptance compara o arquivo servido com este valor.
+  web_config = {
+    lab_id   = local.profile.lab_id
+    provider = "aws"
+    api_url  = local.api_base_url
+    auth = {
+      region           = local.profile.region
+      user_pool_id     = aws_cognito_user_pool.web.id
+      client_id        = aws_cognito_user_pool_client.web.id
+      identity_pool_id = aws_cognito_identity_pool.web.id
+      domain           = local.cognito_domain
+    }
+  }
   # Fica no HTML, e não no header do CloudFront: a API libera no CORS o domínio da distribuição, e o header criaria um ciclo.
   web_connect_src = join(" ", [
     "connect-src 'self'",
@@ -69,18 +82,7 @@ resource "aws_s3_object" "config" {
   key           = "config.json"
   content_type  = "application/json"
   cache_control = "no-store"
-  content = jsonencode({
-    lab_id   = local.profile.lab_id
-    provider = "aws"
-    api_url  = local.api_base_url
-    auth = {
-      region           = local.profile.region
-      user_pool_id     = aws_cognito_user_pool.web.id
-      client_id        = aws_cognito_user_pool_client.web.id
-      identity_pool_id = aws_cognito_identity_pool.web.id
-      domain           = local.cognito_domain
-    }
-  })
+  content       = jsonencode(local.web_config)
 }
 
 resource "aws_cloudfront_origin_access_control" "web" {

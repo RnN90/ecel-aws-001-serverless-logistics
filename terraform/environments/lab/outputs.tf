@@ -8,5 +8,9 @@ output "query_endpoint" {
 }
 output "web_url" {
   description = "URL do frontend do LAB."
-  value       = "${local.web_origin}/"
+  value       = local.web_origin
+}
+output "web_config" {
+  description = "config.json público do frontend, conferido no Acceptance."
+  value       = local.web_config
 }

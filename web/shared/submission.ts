@@ -1,4 +1,5 @@
 import { type Api, ApiError, isRetryable, type Sleep, sleep } from './api'
+import type { Config } from './config'
 import { isShipmentEvent, type HistoryEvent, type ShipmentEvent } from './contract'
 
 export type Outcome =
@@ -37,13 +38,19 @@ export async function confirm(
 
 /**
  * Guarda o evento sem desfecho na aba. Um reload ou novo login retoma o mesmo corpo, com o mesmo event_id e
- * occurred_at: recriar o evento mudaria o digest e geraria conflito.
+ * occurred_at: recriar o evento mudaria o digest e geraria conflito. A chave separa LAB, ciclo (a URL da API muda a
+ * cada Deploy) e usuário: ninguém retoma o envio de outra pessoa. Só o evento é guardado, nunca credenciais.
  */
 export class PendingEvents {
+  private readonly prefix: string
+
   constructor(
-    private readonly labId: string,
+    { lab_id, api_url }: Pick<Config, 'lab_id' | 'api_url'>,
+    userId: string,
     private readonly storage: Storage = sessionStorage,
-  ) {}
+  ) {
+    this.prefix = `ecel:pending:${JSON.stringify([lab_id, api_url, userId])}:`
+  }
 
   get(shipmentId: string): ShipmentEvent | null {
     try {
@@ -63,10 +70,10 @@ export class PendingEvents {
   }
 
   clearAll(): void {
-    for (const key of Object.keys(this.storage)) if (key.startsWith(this.key(''))) this.storage.removeItem(key)
+    for (const key of Object.keys(this.storage)) if (key.startsWith(this.prefix)) this.storage.removeItem(key)
   }
 
   private key(shipmentId: string): string {
-    return `ecel:${this.labId}:pending:${shipmentId}`
+    return this.prefix + shipmentId
   }
 }

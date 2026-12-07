@@ -5,10 +5,16 @@ export interface ApiRequest {
   signal: AbortSignal
 }
 
+export interface User {
+  /** Identificador imutável no provedor. O nome é só para exibição. */
+  id: string
+  name: string
+}
+
 /** Limite entre a aplicação comum e a identidade de cada provedor. */
 export interface Session {
-  /** Nome de quem está autenticado, ou null sem sessão. */
-  user(): Promise<string | null>
+  /** Quem está autenticado, ou null sem sessão. */
+  user(): Promise<User | null>
   signIn(): Promise<void>
   signOut(): Promise<void>
   /** Envia a requisição com a identidade do usuário. Lança SessionExpired quando exige novo login. */
