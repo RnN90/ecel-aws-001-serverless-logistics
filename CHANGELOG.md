@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Consulta de remessas (Phase 02.2.2)
+
+- **Funcionalidade.** `GET /shipments/{shipment_id}` devolve a projeção persistida, com autenticação IAM. O contrato e os casos de teste estão em `contracts/query-v1`, idênticos aos do AZURE-001.
+- **Infraestrutura.** Nova instância de `lambda-function` (`query`), mais integração, rota e permissão de invocação no root: de 27 para 34 recursos. O catálogo continua no v0.2.0.
+- **Segurança.** Role dedicada só com `dynamodb:GetItem` na tabela do LAB, sob a boundary existente.
+- **Pipeline.** O preflight P1 considera 6 execuções reservadas. O aceite verifica a função `query` e exige 403 sem assinatura nas duas rotas.
+- **Preservado.** Contrato de eventos v1, ingestão e consumidora não mudam.
+- **Backlog.** Histórico de eventos e listagem de remessas, com os pré-requisitos no contrato de consulta.
+
 ### Módulos consumidos do ecel-modules v0.2.0 (Phase 02.1.2)
 
 - **Composição.** O root deixa de declarar recursos próprios, exceto o event source mapping, e consome do catálogo, pelo SHA completo do release: `dynamodb-table`, `eventbridge-sqs-route`, `lambda-function` (for_each por handler), `http-api-lambda` e `dlq-alarm`, além do `work-queue`.

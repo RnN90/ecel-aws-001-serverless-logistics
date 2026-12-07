@@ -175,12 +175,18 @@ jobs:
           { echo '### Inventário'; echo '```json'; cat "$ECEL_WORK/inventory.json"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Sondas de aceite
         run: |
-          for fn in ingest consume; do
+          for fn in ingest consume query; do
             aws lambda get-function-configuration --function-name "ecel-aws-001-lab-$fn" \
               --query '[State, LastUpdateStatus]' --output text --no-cli-pager | grep -qx $'Active\tSuccessful'
           done
           aws apigatewayv2 get-apis --query "length(Items[?Name=='ecel-aws-001-lab-api'])" --output text | grep -qx 1
           echo "Funções Active/Successful e HTTP API presentes." | tee -a "$GITHUB_STEP_SUMMARY"
+          # Sondas negativas: sem assinatura SigV4, as duas rotas respondem 403. Rota ausente responderia 404.
+          status() { curl -sS -o /dev/null -w '%{http_code}' --proto =https --max-time 20 "$@" || true; }
+          post=$(status -X POST -H 'Content-Type: application/json' --data '{}' "$(terraform -chdir="$LAB_DIR" output -raw endpoint)")
+          get=$(status "$(terraform -chdir="$LAB_DIR" output -raw query_endpoint)/acceptance-probe")
+          echo "Sem assinatura: POST $post, GET $get (esperado 403 nas duas rotas)." | tee -a "$GITHUB_STEP_SUMMARY"
+          [[ "$post" == 403 && "$get" == 403 ]] || { echo "::error title=Aceite HTTP API::Rota sem exigência de IAM ou ausente."; exit 3; }
       - name: Lifecycle, custo e handoff
         run: |
           {

@@ -58,7 +58,7 @@ def test_preflight_blocks_insufficient_unreserved_concurrency() -> None:
         }
     }
     assert pipeline.preflight(ok)["verdict"] == "PASS"
-    for unreserved in (10, 103):
+    for unreserved in (10, 105):
         low = {
             "AccountLimit": {
                 "ConcurrentExecutions": unreserved,

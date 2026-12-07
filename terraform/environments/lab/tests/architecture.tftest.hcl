@@ -15,6 +15,18 @@ mock_provider "aws" {
   mock_resource "aws_lambda_function" {
     defaults = { arn = "arn:aws:lambda:us-east-1:000000000000:function:example" }
   }
+  mock_resource "aws_dynamodb_table" {
+    override_during = plan
+    defaults        = { arn = "arn:aws:dynamodb:us-east-1:000000000000:table/example" }
+  }
+  mock_resource "aws_apigatewayv2_api" {
+    override_during = plan
+    defaults = {
+      id            = "a1b2c3"
+      execution_arn = "arn:aws:execute-api:us-east-1:000000000000:a1b2c3"
+      api_endpoint  = "https://a1b2c3.execute-api.us-east-1.amazonaws.com"
+    }
+  }
 }
 variables {
   account_id   = "000000000000"
@@ -39,6 +51,29 @@ run "local_contract" {
   assert {
     condition     = module.queue.dlq_name != module.events.dead_letter_queue_name && module.events.maximum_retry_attempts == 5
     error_message = "DLQs distintas e retry limitado."
+  }
+}
+run "query_route" {
+  command = plan
+  assert {
+    condition     = aws_apigatewayv2_route.query.authorization_type == "AWS_IAM" && aws_apigatewayv2_route.query.route_key == "GET /shipments/{shipment_id}" && aws_apigatewayv2_route.query.api_id == module.api.api_id
+    error_message = "A consulta exige IAM na HTTP API existente."
+  }
+  assert {
+    condition     = aws_apigatewayv2_integration.query.api_id == module.api.api_id && aws_apigatewayv2_integration.query.integration_type == "AWS_PROXY" && aws_apigatewayv2_integration.query.payload_format_version == "2.0"
+    error_message = "Integração proxy na HTTP API existente."
+  }
+  assert {
+    condition     = aws_lambda_permission.query.function_name == "ecel-aws-001-lab-query" && aws_lambda_permission.query.principal == "apigateway.amazonaws.com" && aws_lambda_permission.query.source_account == var.account_id && aws_lambda_permission.query.source_arn == "arn:aws:execute-api:us-east-1:000000000000:a1b2c3/lab/GET/shipments/*"
+    error_message = "Invocação restrita ao GET de remessas, ao stage e à conta."
+  }
+  assert {
+    condition     = jsonencode(local.permissions.query) == jsonencode([{ actions = ["dynamodb:GetItem"], resource = module.table.arn }]) && keys(local.handlers.query) == ["TABLE_NAME"]
+    error_message = "A identidade de consulta só lê itens da tabela do LAB."
+  }
+  assert {
+    condition     = output.query_endpoint == "https://a1b2c3.execute-api.us-east-1.amazonaws.com/lab/shipments" && output.endpoint == "https://a1b2c3.execute-api.us-east-1.amazonaws.com/lab/shipment-events"
+    error_message = "URLs das duas rotas."
   }
 }
 run "reject_boundary" {

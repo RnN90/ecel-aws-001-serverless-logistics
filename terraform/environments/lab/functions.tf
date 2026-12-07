@@ -4,13 +4,17 @@ locals {
   handlers = {
     ingest  = { EVENT_BUS = module.events.bus_name }
     consume = { TABLE_NAME = module.table.name }
+    query   = { TABLE_NAME = module.table.name }
   }
+  # A consulta precisa de margem sobre os timeouts e o retry do SDK para devolver o 503 do contrato.
+  timeouts = { query = 10 }
   permissions = {
     ingest = [{ actions = ["events:PutEvents"], resource = module.events.bus_arn }]
     consume = [
       { actions = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"], resource = module.queue.arn },
       { actions = ["dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:GetItem"], resource = module.table.arn },
     ]
+    query = [{ actions = ["dynamodb:GetItem"], resource = module.table.arn }]
   }
 }
 module "function" {
@@ -22,7 +26,7 @@ module "function" {
   region                         = local.profile.region
   handler                        = "handlers.${each.key}"
   package_path                   = var.package_path
-  timeout_seconds                = local.timeout
+  timeout_seconds                = lookup(local.timeouts, each.key, local.timeout)
   reserved_concurrent_executions = 2
   environment_variables          = each.value
   policy_statements              = local.permissions[each.key]

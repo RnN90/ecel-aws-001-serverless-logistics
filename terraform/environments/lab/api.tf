@@ -11,6 +11,27 @@ module "api" {
   throttling_rate_limit   = 5
   throttling_burst_limit  = 10
 }
+# Segunda rota da mesma HTTP API, composta no root. Mesmo stage, throttling e access log do módulo.
+resource "aws_apigatewayv2_integration" "query" {
+  api_id                 = module.api.api_id
+  integration_type       = "AWS_PROXY"
+  integration_uri        = module.function["query"].invoke_arn
+  payload_format_version = "2.0"
+}
+resource "aws_apigatewayv2_route" "query" {
+  api_id             = module.api.api_id
+  route_key          = "GET /shipments/{shipment_id}"
+  authorization_type = "AWS_IAM"
+  target             = "integrations/${aws_apigatewayv2_integration.query.id}"
+}
+resource "aws_lambda_permission" "query" {
+  statement_id   = "ApiShipmentGet"
+  action         = "lambda:InvokeFunction"
+  function_name  = module.function["query"].function_name
+  principal      = "apigateway.amazonaws.com"
+  source_arn     = "${module.api.execution_arn}/lab/GET/shipments/*"
+  source_account = var.account_id
+}
 module "dlq_alarm" {
   source     = "git::https://github.com/RnN90/ecel-modules.git//modules/aws/dlq-alarm?ref=0b0aebb9c283b6ab96e11555a110efe64e91b83f"
   for_each   = { processing = module.queue.dlq_name, delivery = module.events.dead_letter_queue_name }
