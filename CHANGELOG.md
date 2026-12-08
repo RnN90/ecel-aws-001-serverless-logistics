@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Reconciliação com pools do Cognito excluídos
+
+- **Correção.** O índice de tags da AWS pode listar um User Pool ou Identity Pool excluído por até 30 dias, e o Cleanup reprovava por isso. O registro é desconsiderado só quando o ARN é desta conta e região e o `Describe` do mesmo ID devolve `ResourceNotFoundException`. Ele fica em `listed_but_absent` no relatório.
+- **Preservado.** State vazio, inventário por serviço, espera pelo índice nos demais tipos e falha em AccessDenied, throttling, timeout ou erro genérico. Sem mudança em Terraform, workflows ou permissões.
+
 ### Histórico e listagem de remessas (Phase 02.2.3)
 
 - **Funcionalidade.** `GET /shipments/{shipment_id}/events` devolve os eventos aplicados, e `GET /shipments` lista as remessas com paginação. Contrato e casos de teste em `contracts/collections-v1`, idênticos aos do AZURE-001.

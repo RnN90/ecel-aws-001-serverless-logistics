@@ -262,6 +262,12 @@ NATIVE_READS = (
         "NoSuchBucket",
     ),
 )
+# As tags de um User Pool ou Identity Pool excluído podem aparecer nas APIs por até 30 dias (Cognito Developer Guide,
+# "Removing tags"). Só estes dois tipos, nesta região, dispensam a espera pelo índice.
+COGNITO_POOLS = (
+    r"arn:aws:cognito-idp:us-east-1:(\d{12}):userpool/us-east-1_[A-Za-z0-9]+",
+    r"arn:aws:cognito-identity:us-east-1:(\d{12}):identitypool/us-east-1:[0-9a-f-]{36}",
+)
 RECONCILE_DEADLINE = 600.0
 RECONCILE_BACKOFF = (15.0, 30.0, 60.0, 120.0)
 
@@ -277,6 +283,25 @@ def native_state(probe: Any, arn: str) -> str | None:
                 return "present"
             return "absent" if f"({missing})" in stderr else "unknown"
     return None
+
+
+def deleted_pools(probe: Any, native: dict[str, str]) -> list[str]:
+    """Pools do Cognito desta conta e região que o Describe do próprio ID declarou inexistentes."""
+    owners = {
+        arn: match[1]
+        for arn, state in native.items()
+        for pattern in COGNITO_POOLS
+        if state == "absent" and (match := re.fullmatch(pattern, arn))
+    }
+    if not owners:
+        return []
+    command = ["sts", "get-caller-identity", "--query", "Account", "--output", "text"]
+    returncode, account, _ = probe(["aws", *command, "--no-cli-pager"])
+    return [
+        arn
+        for arn, owner in owners.items()
+        if returncode == 0 and owner == account.strip()
+    ]
 
 
 def masked_ids(value: Any) -> Any:
@@ -297,9 +322,11 @@ def reconcile(
     Reconsulta apenas as categorias afetadas, e só quando todo resíduo é um ARN de `tagged` previsto em NATIVE_READS
     que a API nativa do serviço declara inexistente. Recurso presente, ausência não comprovada (AccessDenied,
     throttling, timeout), outra categoria, falha de consulta ou prazo excedido: FAIL. PASS só com inventário vazio.
+    Exceção: pool do Cognito excluído (deleted_pools) não espera o índice e fica registrado em `listed_but_absent`.
     """
     start, names = clock(), list(RESIDUAL_QUERIES)
     history: list[dict[str, Any]] = []
+    absent: list[str] = []
 
     def record(
         found: dict[str, list[str]], verdict: str, reason: str
@@ -307,6 +334,7 @@ def reconcile(
         result: dict[str, Any] = masked_ids(
             {
                 "residuals": found,
+                "listed_but_absent": absent,
                 "verdict": verdict,
                 "reason": reason,
                 "attempts": len(history),
@@ -358,6 +386,9 @@ def reconcile(
                 "FAIL",
                 "resíduo existente ou ausência não comprovada pela API nativa",
             )
+        absent = deleted_pools(probe, native)
+        if set(absent) == set(tagged):
+            return record({}, "PASS", "só pools do Cognito excluídos no índice de tags")
         wait = backoff[min(len(history) - 1, len(backoff) - 1)]
         if clock() - start + wait > deadline:
             return record(
