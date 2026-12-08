@@ -425,6 +425,139 @@ def test_reconcile_frontend_needs_the_native_not_found(arn: str, error: str) -> 
         assert result["verdict"] == verdict, stderr
 
 
+USER_POOL = f"arn:aws:cognito-idp:us-east-1:{ACCOUNT}:userpool/us-east-1_aBc123"
+IDENTITY_POOL = (
+    f"arn:aws:cognito-identity:us-east-1:{ACCOUNT}:identitypool/us-east-1:{ESM_UUID}"
+)
+POOL_NOT_FOUND = "An error occurred (ResourceNotFoundException) when calling"
+
+
+def _pool_probe(
+    returncode: int, stderr: str = "", sts: tuple[int, str] = (0, ACCOUNT + "\n")
+) -> Any:
+    seen = []
+
+    def probe(command: list[str]) -> tuple[int, str, str]:
+        seen.append(command)
+        if command[1] == "sts":
+            return (*sts, "")
+        return returncode, "", stderr
+
+    probe.seen = seen  # type: ignore[attr-defined]
+    return probe
+
+
+@pytest.mark.parametrize(
+    ("arn", "read"),
+    [
+        (
+            USER_POOL,
+            [
+                "cognito-idp",
+                "describe-user-pool",
+                "--user-pool-id",
+                "us-east-1_aBc123",
+            ],
+        ),
+        (
+            IDENTITY_POOL,
+            [
+                "cognito-identity",
+                "describe-identity-pool",
+                "--identity-pool-id",
+                f"us-east-1:{ESM_UUID}",
+            ],
+        ),
+    ],
+)
+def test_reconcile_deleted_pool_passes_and_is_recorded(
+    arn: str, read: list[str]
+) -> None:
+    clock, probe = Clock(), _pool_probe(254, POOL_NOT_FOUND)
+    result = pipeline.reconcile(_inventory([arn]), probe, clock, clock.sleep)
+    assert (result["verdict"], result["residuals"], clock.sleeps) == ("PASS", {}, [])
+    assert result["listed_but_absent"] == [arn.replace(ACCOUNT, "***")]
+    # A leitura nativa consulta o mesmo ID do ARN listado no índice.
+    assert probe.seen[0][1:5] == read
+    assert ACCOUNT not in json.dumps(result)
+
+
+@pytest.mark.parametrize("arn", [USER_POOL, IDENTITY_POOL])
+@pytest.mark.parametrize(
+    ("returncode", "stderr"),
+    [
+        (0, ""),
+        (254, "An error occurred (AccessDeniedException) when calling"),
+        (254, "An error occurred (NotAuthorizedException) when calling"),
+        (254, "An error occurred (TooManyRequestsException) when calling"),
+        (254, "An error occurred (InternalErrorException) when calling"),
+        (124, "timeout"),
+    ],
+)
+def test_reconcile_pool_without_not_found_fails(
+    arn: str, returncode: int, stderr: str
+) -> None:
+    clock = Clock()
+    result = pipeline.reconcile(
+        _inventory([arn]), _pool_probe(returncode, stderr), clock, clock.sleep
+    )
+    assert (result["verdict"], result["listed_but_absent"]) == ("FAIL", [])
+
+
+@pytest.mark.parametrize(
+    ("arn", "sts"),
+    [
+        (USER_POOL.replace(ACCOUNT, "999999999999"), (0, ACCOUNT)),
+        (USER_POOL.replace("us-east-1", "us-west-2"), (0, ACCOUNT)),
+        (USER_POOL.replace("us-east-1_", "us-west-2_"), (0, ACCOUNT)),
+        (USER_POOL, (254, "")),
+        (IDENTITY_POOL.replace(ACCOUNT, "999999999999"), (0, ACCOUNT)),
+        (IDENTITY_POOL.replace("us-east-1", "us-west-2"), (0, ACCOUNT)),
+        (IDENTITY_POOL.replace("/us-east-1", "/us-west-2"), (0, ACCOUNT)),
+        (IDENTITY_POOL, (254, "")),
+        # Outros tipos continuam exigindo a convergência do índice.
+        (ESM, (0, ACCOUNT)),
+    ],
+)
+def test_reconcile_exception_is_only_for_this_account_and_region(
+    arn: str, sts: tuple[int, str]
+) -> None:
+    clock = Clock()
+    result = pipeline.reconcile(
+        _inventory(*([[arn]] * 20)),
+        _pool_probe(254, POOL_NOT_FOUND, sts),
+        clock,
+        clock.sleep,
+    )
+    assert (result["verdict"], result["listed_but_absent"]) == ("FAIL", [])
+
+
+@pytest.mark.parametrize(
+    ("arn", "service", "category"),
+    [
+        (USER_POOL, "cognito-idp", "user_pools"),
+        (IDENTITY_POOL, "cognito-identity", "identity_pools"),
+    ],
+)
+def test_reconcile_deleted_pool_does_not_hide_other_residuals(
+    arn: str, service: str, category: str
+) -> None:
+    clock, probe = Clock(), _pool_probe(254, POOL_NOT_FOUND)
+    # O Event Source Mapping ainda precisa sumir do índice.
+    result = pipeline.reconcile(
+        _inventory([arn, ESM], [arn]), probe, clock, clock.sleep
+    )
+    assert (result["verdict"], clock.sleeps) == ("PASS", [15.0])
+
+    def run(command: list[str]) -> str:
+        if command[1] == "resourcegroupstaggingapi":
+            return json.dumps([arn])
+        return '["ecel-aws-001-lab-web"]' if command[1] == service else "[]"
+
+    result = pipeline.reconcile(run, probe, clock, clock.sleep)
+    assert result["verdict"] == "FAIL" and category in result["residuals"]
+
+
 def test_reconcile_persistent_mapping_fails_without_retry() -> None:
     clock = Clock()
     result = pipeline.reconcile(_inventory([ESM]), _probe(0), clock, clock.sleep)
