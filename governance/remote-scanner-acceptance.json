@@ -2,8 +2,12 @@
   "schema": 1,
   "decision": "DECISION-06",
   "status": "APPROVED_WITH_CONDITIONS",
-  "approved_on": "2026-12-01",
-  "expires_on": "2026-12-28",
+  "approved_on": "2026-12-19",
+  "expires_on": "2027-03-19",
+  "intermediate_reviews": [
+    "2027-01-19",
+    "2027-02-19"
+  ],
   "enforcement_cutoff": "Recusa a partir de expires_on (fronteira de data UTC), como a RS-001",
   "auto_renew": false,
   "fixed_or_eliminated": false,
@@ -28,7 +32,7 @@
   "residual_risk": "Binários com vulnerabilidades conhecidas processam conteúdo do repositório. Um scanner comprometido pode afetar o runner efêmero ou falsificar o próprio resultado. A revisão humana do plan não substitui a análise automatizada.",
   "revocation": "Remover este registro ou registrar stop_flags.owner_suspended=true: os gates voltam a BLOCKED.",
   "upstream_review": {
-    "checked_at": "2026-12-05T16:31:23+00:00",
+    "checked_at": "2026-12-19T17:35:00+00:00",
     "latest_versions": {
       "tflint": "0.66.0",
       "trivy": "0.77.0"

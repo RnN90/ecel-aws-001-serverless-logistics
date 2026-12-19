@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import remote_scanner_guard as guard
 
 RECORD: dict[str, Any] = json.loads(guard.RECORD.read_text())
-NOW = datetime(2026, 12, 2, 12, 0, tzinfo=UTC)
+NOW = datetime(2026, 12, 19, 18, 0, tzinfo=UTC)
 TOOLS = {
     tool: {"version": version} for tool, version in RECORD["scope"]["versions"].items()
 }
@@ -41,7 +41,7 @@ SAME_REPO = {
 
 def valid_record() -> dict[str, Any]:
     record = copy.deepcopy(RECORD)
-    record["upstream_review"]["checked_at"] = "2026-12-02T00:00:00+00:00"
+    record["upstream_review"]["checked_at"] = "2026-12-19T17:35:00+00:00"
     record["upstream_review"]["latest_versions"] = dict(record["scope"]["versions"])
     return record
 
@@ -100,11 +100,11 @@ def test_fork_pull_requests_keep_scanners_blocked() -> None:
 
 def test_record_conditions_are_enforced() -> None:
     future = valid_record()
-    future["upstream_review"]["checked_at"] = "2026-12-02T12:00:01+00:00"
+    future["upstream_review"]["checked_at"] = "2026-12-19T18:00:01+00:00"
     with pytest.raises(ValueError, match="future"):
         evaluate(record=future)
     with pytest.raises(ValueError, match="validity window"):
-        evaluate(now=datetime(2026, 12, 28, 0, 0, tzinfo=UTC))
+        evaluate(now=datetime(2027, 3, 19, 0, 0, tzinfo=UTC))
     renew = valid_record() | {"auto_renew": True}
     with pytest.raises(ValueError, match="renewal"):
         evaluate(record=renew)
@@ -129,7 +129,7 @@ def test_record_conditions_are_enforced() -> None:
 def test_late_upstream_review_warns_but_risk_and_integrity_still_block() -> None:
     """Revisão periódica atrasada: WARNING, sem renovar o aceite nem relaxar outros controles."""
     late = valid_record()
-    late["upstream_review"]["checked_at"] = "2026-12-01T11:59:59+00:00"
+    late["upstream_review"]["checked_at"] = "2026-12-18T11:59:59+00:00"
     result = evaluate(record=late)
     assert result["status"] == "VALID_REMOTE_TEMPORARY"
     assert (
@@ -138,9 +138,9 @@ def test_late_upstream_review_warns_but_risk_and_integrity_still_block() -> None
     )
     assert evaluate()["warnings"] == []
     with pytest.raises(ValueError, match="validity window"):
-        evaluate(record=late, now=datetime(2026, 12, 28, 0, 0, tzinfo=UTC))
+        evaluate(record=late, now=datetime(2027, 3, 19, 0, 0, tzinfo=UTC))
     newer = valid_record()
-    newer["upstream_review"]["checked_at"] = "2026-12-01T11:59:59+00:00"
+    newer["upstream_review"]["checked_at"] = "2026-12-18T11:59:59+00:00"
     newer["upstream_review"]["latest_versions"]["trivy"] = "0.78.0"
     with pytest.raises(ValueError, match="new official release"):
         evaluate(record=newer)
@@ -161,7 +161,7 @@ def test_late_upstream_review_warns_but_risk_and_integrity_still_block() -> None
 
 
 def test_versioned_record_is_current_and_new_releases_still_block() -> None:
-    assert RECORD["auto_renew"] is False and RECORD["expires_on"] == "2026-12-28"
+    assert RECORD["auto_renew"] is False and RECORD["expires_on"] == "2027-03-19"
     reviewed = datetime.fromisoformat(RECORD["upstream_review"]["checked_at"])
     accepted = guard.check(
         TOOLS,
