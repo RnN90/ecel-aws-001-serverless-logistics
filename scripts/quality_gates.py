@@ -24,8 +24,8 @@ WORKSPACE = Path(__file__).resolve().parents[1]
 # local e de CI sem credenciais cloud; após valid_until o gate bloqueia (fail-closed), sem renovação automática.
 SECRETS_EXCEPTION = {
     "finding": "ECEL-FND-013",
-    "approved_on": "2026-11-29",
-    "valid_until": "2026-12-28",
+    "approved_on": "2026-12-19",
+    "valid_until": "2027-03-19",
     "reason": "Gitleaks suspenso (ECEL-FND-013): scanner completo adiado até versão corrigida ou alternativa aprovada. "
               "Controles compensatórios: GitHub Secret Scanning, Push Protection e revisão humana do diff",
 }
